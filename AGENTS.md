@@ -34,6 +34,13 @@ npm run test:balance  # Headless Node.js ekonomi & 15 sezonluk öz-evrim denge t
 npm run test:ui       # Playwright 12/12 uçtan uca tarayıcı QA Kapısı
 npm test              # Tam QA Kapısı (check + build + balance + Playwright UI)
 npm run evolve:dry    # ROADMAP.md'deki sıradaki otonom görevi önizle
-npm run evolve -- --agent=claude   # Otonom geliştirme döngüsü (claude | codex | gemini)
+npm run evolve -- --agent=auto     # Otonom geliştirme döngüsü (auto | gemini | claude | codex)
+npm run evolve -- --plan-only      # Kuyruk boşsa yeni EVO-XXX görevleri planla
 ```
 Her değişiklikten sonra mutlaka `npm test` çalıştırıp **0 hata** doğrulayın.
+
+## 4. Tam Otonom Sonsuz Evrim Protokolü (Google Antigravity & GitHub Actions)
+- **Sonsuz Evrim:** `ROADMAP.md` içinde işaretlenmemiş (`- [ ]`) görev kalmadığında ajan otomatik olarak kod tabanını ve `EVOLUTION_LOG.md` geçmişini inceleyip 5 yeni `EVO-XXX` görevi planlayarak `ROADMAP.md` sonuna ekler.
+- **Doğrudan Canlıya Çıkış:** Görev `npm test` (Syntax + Build + Balance + Playwright) kapısından **0 hata** ile geçtiğinde `ROADMAP.md` (`[x]`), `EVOLUTION_LOG.md`, `package.json` (patch sürüm artışı) ve `dist/` güncellenerek `main` dalına pushlanır; GitHub Pages canlı sitesi (`https://brnozcnspk65-boop.github.io/baskan-efsane-takim/`) otomatik güncellenir.
+- **Güvenli Geri Alma:** QA kapısı geçilemezse değişiklikler `git checkout -- .` ve `git clean -fd -e node_modules` ile eksiksiz geri alınır; bozuk kod asla `main`'e pushlanmaz.
+

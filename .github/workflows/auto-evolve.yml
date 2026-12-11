@@ -1,26 +1,42 @@
-name: Başkan Efsane Takım — QA & Otonom Evrim
+name: Başkan Efsane Takım — QA & Tam Otonom Sonsuz Evrim
 
 on:
   push:
     branches: [main, master]
   pull_request:
   schedule:
-    # Her gece UTC 03:00'te sıradaki ROADMAP.md maddesini otonom geliştir (API anahtarı tanımlıysa)
+    # Her gece UTC 03:00'te (TR 06:00) sıradaki ROADMAP.md görevini (kuyruk boşsa yeni görevler planlayıp) otonom geliştir ve canlıya al
     - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
       agent:
-        description: "Otonom ajan seçimi (claude | codex | gemini)"
+        description: "Otonom ajan seçimi (auto | gemini | claude | codex)"
         required: false
-        default: "claude"
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - gemini
+          - claude
+          - codex
+      deploy_mode:
+        description: "Yayın modu (direct: QA geçince main + canlı Pages | pr: Pull Request aç)"
+        required: false
+        default: "direct"
+        type: choice
+        options:
+          - direct
+          - pr
       task:
-        description: "Opsiyonel görev kodu (örn: EVO-001)"
+        description: "Opsiyonel görev kodu (örn: EVO-007)"
         required: false
         default: ""
 
 permissions:
   contents: write
   pull-requests: write
+  pages: write
+  id-token: write
 
 jobs:
   ci-qa:
@@ -46,16 +62,22 @@ jobs:
         run: npm test
 
   nightly-evolve:
-    name: "Otonom Geliştirme Döngüsü (PR Aç)"
+    name: "Tam Otonom Sonsuz Evrim Döngüsü"
     needs: ci-qa
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    outputs:
+      deployed_direct: ${{ steps.publish.outputs.deployed_direct }}
+      task_id: ${{ steps.evolve.outputs.task_id }}
+      version: ${{ steps.evolve.outputs.version }}
     env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -65,49 +87,134 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Playwright & Check API Key
+      - name: Sağlayıcı Algıla & CLI / Playwright Kur
         id: check_key
         run: |
-          AGENT="${{ github.event.inputs.agent || 'claude' }}"
-          if [ "$AGENT" = "claude" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "ready=false" >> $GITHUB_OUTPUT
-            echo "ANTHROPIC_API_KEY tanımlı değil, otonom evrim atlandı."
-            exit 0
+          REQ_AGENT="${{ github.event.inputs.agent || 'auto' }}"
+          AGENT="$REQ_AGENT"
+
+          if [ "$AGENT" = "auto" ]; then
+            if [ -n "$GEMINI_API_KEY" ]; then
+              AGENT="gemini"
+            elif [ -n "$ANTHROPIC_API_KEY" ]; then
+              AGENT="claude"
+            elif [ -n "$OPENAI_API_KEY" ]; then
+              AGENT="codex"
+            else
+              echo "ready=false" >> $GITHUB_OUTPUT
+              echo "ℹ️ GitHub Secrets içinde GEMINI_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY tanımlı değil."
+              echo "Google Antigravity Scheduled Tasks kullanıyorsanız bu adımın atlanması normaldir."
+              echo "GitHub Actions bulut otonomisi için Settings -> Secrets and variables -> Actions altına GEMINI_API_KEY ekleyin."
+              exit 0
+            fi
+          else
+            if [ "$AGENT" = "gemini" ] && [ -z "$GEMINI_API_KEY" ]; then
+              echo "ready=false" >> $GITHUB_OUTPUT
+              echo "GEMINI_API_KEY tanımlı değil, otonom evrim atlandı."
+              exit 0
+            fi
+            if [ "$AGENT" = "claude" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
+              echo "ready=false" >> $GITHUB_OUTPUT
+              echo "ANTHROPIC_API_KEY tanımlı değil, otonom evrim atlandı."
+              exit 0
+            fi
+            if [ "$AGENT" = "codex" ] && [ -z "$OPENAI_API_KEY" ]; then
+              echo "ready=false" >> $GITHUB_OUTPUT
+              echo "OPENAI_API_KEY tanımlı değil, otonom evrim atlandı."
+              exit 0
+            fi
           fi
-          if [ "$AGENT" = "codex" ] && [ -z "$OPENAI_API_KEY" ]; then
-            echo "ready=false" >> $GITHUB_OUTPUT
-            echo "OPENAI_API_KEY tanımlı değil, otonom evrim atlandı."
-            exit 0
-          fi
-          if [ "$AGENT" = "gemini" ] && [ -z "$GEMINI_API_KEY" ]; then
-            echo "ready=false" >> $GITHUB_OUTPUT
-            echo "GEMINI_API_KEY tanımlı değil, otonom evrim atlandı."
-            exit 0
-          fi
+
           echo "ready=true" >> $GITHUB_OUTPUT
+          echo "agent=$AGENT" >> $GITHUB_OUTPUT
+          echo "✅ Seçilen otonom ajan: $AGENT"
+
           pip install playwright
           python -m playwright install chromium --with-deps
+
+          if [ "$AGENT" = "gemini" ]; then npm install -g @google/gemini-cli; fi
           if [ "$AGENT" = "claude" ]; then npm install -g @anthropic-ai/claude-code; fi
           if [ "$AGENT" = "codex" ]; then npm install -g @openai/codex; fi
-          if [ "$AGENT" = "gemini" ]; then npm install -g @google/gemini-cli; fi
 
-      - name: Run Autonomous Evolution Loop
+      - name: Sonsuz Evrim & QA Gate Döngüsü
+        id: evolve
         if: steps.check_key.outputs.ready == 'true'
         run: |
-          AGENT="${{ github.event.inputs.agent || 'claude' }}"
+          AGENT="${{ steps.check_key.outputs.agent }}"
           TASK_ARG=""
           if [ -n "${{ github.event.inputs.task }}" ]; then
             TASK_ARG="--task=${{ github.event.inputs.task }}"
           fi
-          node scripts/auto-evolve.mjs --agent="$AGENT" $TASK_ARG --max-retries=2
+          node scripts/auto-evolve.mjs --agent="$AGENT" $TASK_ARG --max-retries=2 --summary-file=/tmp/evolve-summary.json
 
-      - name: Create Pull Request
-        if: steps.check_key.outputs.ready == 'true'
+          if [ -f /tmp/evolve-summary.json ]; then
+            TASK_ID=$(node -e 'const s=JSON.parse(require("fs").readFileSync("/tmp/evolve-summary.json","utf8")); console.log(s.taskId||"")')
+            TITLE=$(node -e 'const s=JSON.parse(require("fs").readFileSync("/tmp/evolve-summary.json","utf8")); console.log(s.title||"")')
+            VERSION=$(node -e 'const s=JSON.parse(require("fs").readFileSync("/tmp/evolve-summary.json","utf8")); console.log(s.version||"")')
+            echo "task_id=$TASK_ID" >> $GITHUB_OUTPUT
+            echo "title=$TITLE" >> $GITHUB_OUTPUT
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Doğrudan main Dalına Push (Tam Otonom)
+        id: publish
+        if: steps.check_key.outputs.ready == 'true' && (github.event.inputs.deploy_mode == '' || github.event.inputs.deploy_mode == 'direct')
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "deployed_direct=false" >> $GITHUB_OUTPUT
+            echo "Değişiklik yok, push atlandı."
+            exit 0
+          fi
+
+          git config user.name "Baskan Auto-Evolve Bot"
+          git config user.email "auto-evolve@users.noreply.github.com"
+          git add -A
+          TASK_ID="${{ steps.evolve.outputs.task_id || 'AUTO' }}"
+          TITLE="${{ steps.evolve.outputs.title || 'Otonom geliştirme adımı' }}"
+          VER="${{ steps.evolve.outputs.version || '' }}"
+          MSG="feat(auto-evolve): ${TASK_ID} ${TITLE}"
+          if [ -n "$VER" ]; then
+            MSG="${MSG} (v${VER})"
+          fi
+          git commit -m "$MSG"
+          git push origin HEAD:main
+          echo "deployed_direct=true" >> $GITHUB_OUTPUT
+
+      - name: GitHub Pages Yapılandır (Doğrudan Yayın)
+        if: steps.publish.outputs.deployed_direct == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Güncel dist/ Klasörünü Pages Artifact Olarak Yükle
+        if: steps.publish.outputs.deployed_direct == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Pull Request Aç (PR Modu)
+        if: steps.check_key.outputs.ready == 'true' && github.event.inputs.deploy_mode == 'pr'
         uses: peter-evans/create-pull-request@v6
         with:
-          commit-message: "feat(auto-evolve): otonom ROADMAP geliştirme adımı"
+          commit-message: "feat(auto-evolve): ${{ steps.evolve.outputs.task_id }} ${{ steps.evolve.outputs.title }}"
           branch: auto-evolve/nightly
-          title: "🤖 Otonom Geliştirme: ROADMAP.md Yeni Özellik"
+          title: "🤖 Otonom Yükseltme: ${{ steps.evolve.outputs.task_id }} — ${{ steps.evolve.outputs.title }}"
           body: |
-            Bu Pull Request `scripts/auto-evolve.mjs` tarafından otonom olarak oluşturuldu ve `npm test` (10/10 Playwright + Headless Denge QA Kapısı) testlerinden sıfır hatayla geçti.
+            Bu Pull Request `scripts/auto-evolve.mjs` tarafından otonom olarak oluşturuldu ve `npm test` (Syntax + Build + Balance + Playwright QA Kapısı) testlerinden sıfır hatayla geçti.
+            - **Görev:** `${{ steps.evolve.outputs.task_id }}`
+            - **Yeni Sürüm:** `v${{ steps.evolve.outputs.version }}`
             Ayrıntılar için `EVOLUTION_LOG.md` ve `ROADMAP.md` dosyalarını inceleyebilirsiniz.
+
+  deploy-live-pages:
+    name: "Canlı Siteyi Otomatik Güncelle (GitHub Pages)"
+    needs: nightly-evolve
+    if: needs.nightly-evolve.outputs.deployed_direct == 'true'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: GitHub Pages Yayını
+        id: deployment
+        uses: actions/deploy-pages@v4
