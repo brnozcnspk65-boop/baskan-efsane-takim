@@ -2062,34 +2062,47 @@ window.GAME_DATA = {
     { id: "nike", name: "Nike Global", minPrestige: 82, weeklyBase: 360000, merchMult: 1.44, desc: "+%44 Mağaza & Forma Satışı" }
   ],
 
-  /* Faz 2: Transfermarkt Ölçekli Banka Kredi Paketleri */
+  /* Faz 2+: Kulüp Ölçekli, Kısa Vadeli & Gerçekçi Faizli Banka Kredi Şablonları */
   loanPackages: [
     {
       id: "short_cash",
-      name: "Acil Kısa Vadeli Kasa Kredisi",
+      name: "Acil Nakit Kredisi",
       principal: 1500000,
-      interestRate: 0.11,
-      weeks: 20,
-      minPrestige: 42,
-      desc: "Maaş ve acil ödemeler için 20 hafta vadeli kaynak"
+      scaleMult: 1.0,
+      interestRate: 0.20,
+      weeks: 8,
+      minPrestige: 40,
+      desc: "Acil maaş & kasa akışı için 8 haftalık kısa vade"
     },
     {
       id: "mid_transfer",
-      name: "Orta Vadeli İşletme & Transfer Kredisi",
-      principal: 6500000,
-      interestRate: 0.16,
-      weeks: 40,
-      minPrestige: 60,
-      desc: "Transfer peşinatı ve kadro kurulumu için 40 hafta vade"
+      name: "Transfer Operasyon Kredisi",
+      principal: 4500000,
+      scaleMult: 2.8,
+      interestRate: 0.26,
+      weeks: 14,
+      minPrestige: 55,
+      desc: "Transfer peşinatı & imza hamleleri için 14 haftalık vade"
     },
     {
       id: "long_stadium",
-      name: "Uzun Vadeli Stadyum & Tesis Finansmanı",
+      name: "Tesis & Stadyum Finansmanı",
+      principal: 10000000,
+      scaleMult: 6.0,
+      interestRate: 0.31,
+      weeks: 22,
+      minPrestige: 66,
+      desc: "Tribün, çatı ve tesis yatırımları için 22 haftalık vade"
+    },
+    {
+      id: "mega_syndicate",
+      name: "Uluslararası Banka Sendikasyonu",
       principal: 22000000,
-      interestRate: 0.20,
-      weeks: 70,
-      minPrestige: 72,
-      desc: "Büyük tribün, çatı ve mega transfer projeleri için 70 hafta vade"
+      scaleMult: 11.0,
+      interestRate: 0.36,
+      weeks: 30,
+      minPrestige: 76,
+      desc: "Büyük kulüplere özel yüksek limitli 30 haftalık konsorsiyum kredisi"
     }
   ],
 

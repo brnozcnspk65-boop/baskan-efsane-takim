@@ -93,6 +93,17 @@ ${css}
   </style>
 </head>
 <body class="game-body">
+  <div id="boot-splash-screen" class="boot-splash" role="status" aria-live="polite">
+    <div class="boot-splash-card">
+      <div class="boot-splash-emblem" aria-hidden="true">⚽</div>
+      <div class="boot-splash-kicker">v${buildInfo.version} • CANLI FUTBOL EVRENİ</div>
+      <h1 class="boot-splash-title">BAŞKAN: EFSANE TAKIM</h1>
+      <div class="boot-splash-bar-track">
+        <div id="boot-splash-bar" class="boot-splash-bar-fill"></div>
+      </div>
+      <div id="boot-splash-status" class="boot-splash-status">Transfermarkt 774 oyuncu, 3D Stadyum &amp; Ses motoru yükleniyor…</div>
+    </div>
+  </div>
   <div id="app" class="app-shell">
     <div style="padding:28px 20px; color:#f1f5f9; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; text-align:center;">
       <div style="font-size:40px; margin-bottom:10px;">⚽</div>

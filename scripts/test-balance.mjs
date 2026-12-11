@@ -510,7 +510,64 @@ function main() {
   }
   console.log(`BALANCE-11 PASS: Transfermarkt ${st11.transferPool.length} oyuncu havuzu, ${C.getLikenessCount()} yıldız karikatürü ve gerçekçi kademeli transfer piyasası doğrulandı.`);
 
-  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION, V16/V17 EVO-001..007 & REALISTIC MARKET TESTS PASSED!");
+  // 12. Issues #1-#6: Kulüp Bazlı Kredi, Esnek & Tam Borç Kapatma, Yıllık Başkanlık Seçimi & Gelişmiş Sosyal Medya
+  const stCity = E.buildNewGameState({ countryId: "EN", tierIndex: 0, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+  const stGs = E.buildNewGameState({ countryId: "TR", tierIndex: 0, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+  const stTier2 = E.buildNewGameState({ countryId: "TR", tierIndex: 1, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+
+  const pkgsCity = E.getClubLoanPackages(stCity);
+  const pkgsGs = E.getClubLoanPackages(stGs);
+  const pkgsT2 = E.getClubLoanPackages(stTier2);
+  assert.equal(pkgsCity.length, 4, "4 kredi paketi bulunmalı");
+  assert.ok(pkgsCity[0].principal > pkgsGs[0].principal && pkgsGs[0].principal > pkgsT2[0].principal,
+    `Kulüp bazlı kredi ölçeklemesi hatalı: EN=${pkgsCity[0].principal}, GS=${pkgsGs[0].principal}, T2=${pkgsT2[0].principal}`);
+  assert.ok(pkgsGs.every((p) => p.interestRate >= 0.20 && p.weeks <= 30), "Faiz >= %20 ve taksit sayısı <= 30 hafta olmalı");
+
+  stGs.cash = 80000000;
+  stGs.debt = 0;
+  stGs.weeklyDebtPayment = 0;
+  const loanTake = E.takeLoanPackage(stGs, "short_cash");
+  assert.equal(loanTake.ok, true, "Kısa vadeli kredi kullanılabilmeli");
+  const debtAfterLoan = stGs.debt;
+  const weeklyAfterLoan = stGs.weeklyDebtPayment;
+  assert.ok(debtAfterLoan > loanTake.pkg.principal && weeklyAfterLoan > 0, "Borç ve haftalık taksit pozitif olmalı");
+
+  const partPay = E.payDebtAmount(stGs, 1500000);
+  assert.equal(partPay.ok, true, "İstenilen miktarda kısmi borç ödenebilmeli");
+  assert.equal(stGs.debt, debtAfterLoan - 1500000, "Kısmi ödeme borcu tam düşürmeli");
+  assert.ok(stGs.weeklyDebtPayment < weeklyAfterLoan, "Kısmi ödeme sonrası haftalık taksit azalmalı");
+
+  const fullPay = E.payOffAllDebt(stGs);
+  assert.equal(fullPay.ok, true, "Tüm borçlar tek seferde kapatılabilmeli");
+  assert.equal(stGs.debt, 0, "Tüm borç kapatma sonrası borç 0 olmalı");
+  assert.equal(stGs.weeklyDebtPayment, 0, "Tüm borç kapatma sonrası haftalık taksit 0 olmalı");
+
+  // Her sezon sonu (Sezon 1 bitiminde!) Başkanlık Seçimi tetiklenmesi (Issue #6)
+  const stElec = E.buildNewGameState({ countryId: "TR", clubId: "TR_1_0", chairmanName: "Şevder Yiğit" });
+  stElec.electionMode = true;
+  stElec.dayOfSeason = 335;
+  stElec.pendingEvent = null;
+  stElec.incomingOffers = [];
+  const endS1 = E.stepOneDay(stElec, { skipMatchBlock: true });
+  assert.equal(endS1.ok, true, "Sezon 1 bitişi tamamlanmalı");
+  assert.ok(stElec.pendingElection && stElec.pendingElection.term === 1, "Sezon 1 bitiminde yıllık Başkanlık Seçimi tetiklenmeli!");
+
+  // Gelişmiş Sosyal Medya Merkezi (Issue #3)
+  const socSumBefore = E.getSocialHubSummary(stGs);
+  assert.ok(socSumBefore.followers >= 1000000 && socSumBefore.canPublish && socSumBefore.trends.length >= 3, "Sosyal medya özeti eksik");
+  const pubRes = E.publishPresidentSocialPost(stGs, "transfer_tease");
+  assert.equal(pubRes.ok, true, "Başkan resmi paylaşım yapabilmeli");
+  assert.equal(pubRes.post.verified, true, "Resmi paylaşım doğrulanmış olmalı");
+  assert.ok(E.getSocialHubSummary(stGs).followers > socSumBefore.followers, "Resmi paylaşım takipçi artırmalı");
+  assert.equal(E.publishPresidentSocialPost(stGs, "thank_fans").ok, false, "5 günlük paylaşım bekleme süresi korunmalı");
+  const likesBefore = pubRes.post.likes;
+  const likeRes = E.likeSocialPost(stGs, pubRes.post.id);
+  assert.equal(likeRes.ok, true, "Gönderi beğenilebilmeli");
+  assert.equal(likeRes.likes, likesBefore + 1, "Beğeni sayısı 1 artmalı");
+  assertFiniteNumbers(stGs, "Post-Issues1to6");
+  console.log("BALANCE-12 PASS: Kulüp bazlı kredi, kısmi/tam borç kapatma, her sezon sonu Başkanlık Seçimi ve Gelişmiş Sosyal Medya Merkezi doğrulandı.");
+
+  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION, V16/V17 EVO-001..007 & ISSUES #1-#6 TESTS PASSED!");
 }
 
 main();

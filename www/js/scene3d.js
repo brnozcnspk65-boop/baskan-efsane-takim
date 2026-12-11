@@ -1488,7 +1488,7 @@ window.Scene3D = (function () {
   }
 
   function resizeGLCanvas(canvas, gl, ecoMode) {
-    const dpr = ecoMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = ecoMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(300, Math.round(rect.width * dpr));
     const h = Math.max(180, Math.round(rect.height * dpr));
@@ -2880,6 +2880,11 @@ window.Scene3D = (function () {
     liveRaf = null;
     const st = liveState;
     if (!st || !st.ctxObj) return;
+    if (typeof document !== "undefined" && document.hidden && st.running) {
+      st.lastTime = 0;
+      liveRaf = setTimeout(() => renderLiveMatchFrame(performance.now()), 250);
+      return;
+    }
 
     const tSec = (nowMs || performance.now()) * 0.001;
     const rawDt = st.lastTime ? Math.max(0.008, tSec - st.lastTime) : 0.016;

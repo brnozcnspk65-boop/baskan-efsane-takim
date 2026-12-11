@@ -719,24 +719,130 @@ window.GameEngine = (function () {
     return { ok: true, msg: `🎟️ ${subscribers.toLocaleString("tr-TR")} taraftar kombine aldı! Kasaya peşin +${formatEuro(lumpSum)} girdi.` };
   }
 
+  function getClubLoanPackages(state) {
+    const club = state?.clubs?.[state?.userClubId];
+    const div = getUserDivision(state) || state?.divisions?.[0];
+    const divLevel = div?.level || 1;
+    const prestige = getClubPrestige(state);
+    const clubOvr = club?.ovr || 70;
+    const squadVal = (state?.squad || []).reduce((acc, p) => acc + (p?.value || 0), 0);
+
+    let tierCode = "dev";
+    let tierLabel = "Alt Lig / Gelişen Kulüp";
+    let creditRating = "B+";
+    let baseUnit = 450000;
+    let maxDebtCap = 8500000;
+
+    if (clubOvr >= 84 || squadVal >= 450000000) {
+      tierCode = "super_elite";
+      tierLabel = "Süper Dev Finansman Kademesi";
+      creditRating = "AAA";
+      baseUnit = 18000000;
+      maxDebtCap = 360000000;
+    } else if (clubOvr >= 80 || squadVal >= 220000000) {
+      tierCode = "euro_elite";
+      tierLabel = "Avrupa Eliti Kredi Kademesi";
+      creditRating = "AA+";
+      baseUnit = 10000000;
+      maxDebtCap = 210000000;
+    } else if (clubOvr >= 74 || squadVal >= 85000000) {
+      tierCode = "continental";
+      tierLabel = "Kıta & Şampiyonluk Adayı Kademesi";
+      creditRating = "AA";
+      baseUnit = 4500000;
+      maxDebtCap = 95000000;
+    } else if (divLevel === 1) {
+      tierCode = "top_flight";
+      tierLabel = "Üst Lig Kulübü Kademesi";
+      creditRating = "A";
+      baseUnit = 1600000;
+      maxDebtCap = 34000000;
+    }
+
+    const loanDisc = getChairmanSkillBonus(state, "loanDiscount");
+    const templates = window.GAME_DATA?.loanPackages || [];
+    return templates.map((tpl) => {
+      const mult = tpl.scaleMult || 1.0;
+      const rawPrincipal = baseUnit * mult;
+      const step = rawPrincipal >= 10000000 ? 500000 : rawPrincipal >= 1000000 ? 100000 : 50000;
+      const principal = Math.max(250000, Math.round(rawPrincipal / step) * step);
+      const effRate = Number((tpl.interestRate * (1 - loanDisc)).toFixed(4));
+      const totalRepay = Math.round(principal * (1 + effRate));
+      const weeklyInstallment = Math.round(totalRepay / tpl.weeks);
+      return {
+        ...tpl,
+        principal,
+        effectiveRate: effRate,
+        totalRepay,
+        weeklyInstallment,
+        unlocked: prestige >= tpl.minPrestige,
+        tierCode,
+        tierLabel,
+        creditRating,
+        maxDebtCap
+      };
+    });
+  }
+
   function takeLoanPackage(state, pkgId) {
-    const pkg = (window.GAME_DATA.loanPackages || []).find((p) => p.id === pkgId);
+    const packages = getClubLoanPackages(state);
+    const pkg = packages.find((p) => p.id === pkgId);
     if (!pkg) return { ok: false, msg: "Kredi paketi bulunamadı." };
     if (getClubPrestige(state) < pkg.minPrestige) {
       return { ok: false, msg: `Bu kredi limiti için kulüp prestiji en az ${pkg.minPrestige} olmalı.` };
     }
-    if (state.debt > pkg.principal * 2.2) {
-      return { ok: false, msg: "Mevcut banka borç riskiniz çok yüksek! Önce borç azaltmalısınız." };
+    if ((state.debt || 0) + pkg.totalRepay > pkg.maxDebtCap) {
+      return { ok: false, msg: `Kulübünüzün (${pkg.creditRating}) azami kredi risk limiti ${formatEuro(pkg.maxDebtCap)}! Önce mevcut borçları azaltmalısınız.` };
     }
     const loanDisc = getChairmanSkillBonus(state, "loanDiscount");
-    const effRate = pkg.interestRate * (1 - loanDisc);
-    const totalRepay = Math.round(pkg.principal * (1 + effRate));
     state.cash += pkg.principal;
-    state.debt += totalRepay;
-    state.weeklyDebtPayment += Math.round(totalRepay / pkg.weeks);
-    state.financeLog.unshift({ week: state.week, title: `Banka Kredisi: ${pkg.name}`, amount: pkg.principal });
+    state.debt = (state.debt || 0) + pkg.totalRepay;
+    state.weeklyDebtPayment = (state.weeklyDebtPayment || 0) + pkg.weeklyInstallment;
+    state.financeLog.unshift({ week: state.week, title: `Banka Kredisi (${pkg.weeks} Hft • %${Math.round(pkg.effectiveRate * 100)}): ${pkg.name}`, amount: pkg.principal });
     saveGame(state);
-    return { ok: true, msg: `🏦 +${formatEuro(pkg.principal)} kredi kullanıldı (${pkg.weeks} hafta vade${loanDisc > 0 ? ", düşük faiz indirimi aktif!" : ""}).` };
+    return {
+      ok: true,
+      pkg,
+      msg: `🏦 +${formatEuro(pkg.principal)} kredi kullanıldı (${pkg.weeks} taksit • haftalık ${formatEuro(pkg.weeklyInstallment)} • %${Math.round(pkg.effectiveRate * 100)} faiz${loanDisc > 0 ? ", Başkan indirimli!" : ""}).`
+    };
+  }
+
+  function payDebtAmount(state, rawAmount) {
+    const curDebt = Math.max(0, Math.round(state.debt || 0));
+    if (curDebt <= 0) return { ok: false, paid: 0, msg: "Ödenecek banka borcunuz bulunmuyor." };
+    const requested = Math.round(Number(rawAmount) || 0);
+    if (requested <= 0) return { ok: false, paid: 0, msg: "Geçerli bir ödeme tutarı giriniz." };
+    const pay = Math.min(requested, curDebt);
+    if ((state.cash || 0) < pay) {
+      return { ok: false, paid: 0, msg: `Bu ödeme için kasada en az ${formatEuro(pay)} nakit olmalı!` };
+    }
+    const newDebt = Math.max(0, curDebt - pay);
+    state.cash -= pay;
+    state.debt = newDebt;
+    if (newDebt <= 0) {
+      state.weeklyDebtPayment = 0;
+    } else if (state.weeklyDebtPayment > 0) {
+      state.weeklyDebtPayment = Math.min(newDebt, Math.max(1000, Math.round(state.weeklyDebtPayment * (newDebt / curDebt))));
+    }
+    state.financeLog.unshift({ week: state.week, title: newDebt <= 0 ? "Banka Borcu Tamamen Kapatıldı" : "Erken Kredi Borç Ödemesi", amount: -pay });
+    saveGame(state);
+    return {
+      ok: true,
+      paid: pay,
+      remainingDebt: newDebt,
+      msg: newDebt <= 0
+        ? `✅ ${formatEuro(pay)} ödendi ve tüm banka borçları sıfırlandı!`
+        : `💳 ${formatEuro(pay)} borç kapatıldı. Kalan borç: ${formatEuro(newDebt)} (Yeni haftalık taksit: ${formatEuro(state.weeklyDebtPayment)}).`
+    };
+  }
+
+  function payOffAllDebt(state) {
+    const curDebt = Math.max(0, Math.round(state.debt || 0));
+    if (curDebt <= 0) return { ok: false, paid: 0, msg: "Ödenecek banka borcunuz bulunmuyor." };
+    if ((state.cash || 0) < curDebt) {
+      return { ok: false, paid: 0, msg: `Tüm borçları kapatmak için kasada ${formatEuro(curDebt)} olmalı (Mevcut: ${formatEuro(state.cash || 0)}).` };
+    }
+    return payDebtAmount(state, curDebt);
   }
 
   /* ========================================================================
@@ -4307,6 +4413,25 @@ window.GameEngine = (function () {
       state.transferDbStamp = dbStamp;
     }
 
+    /* Gelişmiş Sosyal Medya Merkezi (Takipçi, Etkileşim & Başkan Paylaşımı) */
+    if (!state.socialMeta || typeof state.socialMeta !== "object") {
+      const myClub = state.clubs?.[state.userClubId];
+      const ovr = myClub?.ovr || 70;
+      const baseFollowers = ovr >= 86 ? 34500000
+        : ovr >= 82 ? 16800000
+          : ovr >= 78 ? 8400000
+            : ovr >= 74 ? 3200000
+              : ovr >= 68 ? 950000
+                : 240000;
+      state.socialMeta = {
+        followers: baseFollowers,
+        followersDelta: 0,
+        lastPresidentPostDay: -10,
+        lastLikeBonusDay: -10,
+        postsPublished: 0
+      };
+    }
+
     return state;
   }
 
@@ -5719,21 +5844,213 @@ window.GameEngine = (function () {
     return false;
   }
 
+  const PRESIDENT_SOCIAL_CAMPAIGNS = [
+    {
+      id: "thank_fans",
+      icon: "🙏",
+      title: "Taraftara Teşekkür & Birlik",
+      desc: "Tribünlere minnet mesajı paylaş (+3 Taraftar, +2 Moral, takipçi artışı)",
+      tag: "RESMİ AÇIKLAMA"
+    },
+    {
+      id: "transfer_tease",
+      icon: "🔥",
+      title: "Transfer Müjdesi / Sinyal Ver",
+      desc: "Taraftarı heyecanlandır (+5 Taraftar, +2 Medya, yüksek viral etkileşim)",
+      tag: "TRANSFER"
+    },
+    {
+      id: "back_squad",
+      icon: "🛡️",
+      title: "Takıma & Hocaya Tam Destek",
+      desc: "Soyunma odasına güven aşıla (+4 Kadro, +3 Hoca Güveni, +2 Uyum)",
+      tag: "KULÜP"
+    },
+    {
+      id: "media_clapback",
+      icon: "⚡",
+      title: "Medyaya & Rakiplere Sert Yanıt",
+      desc: "Gündemi salla (+4 Taraftar, -3 Medya, dev viral takipçi sıçraması)",
+      tag: "GÜNDEM"
+    }
+  ];
+
+  function inferSocialCategory(post) {
+    if (post.category) return post.category;
+    const tag = String(post.tag || "").toUpperCase();
+    const handle = String(post.handle || "").toLowerCase();
+    if (post.isOfficial || tag.includes("RESMİ") || tag.includes("KULÜP")) return "official";
+    if (tag.includes("TRANSFER") || tag.includes("SATIŞ") || handle.includes("transfer")) return "transfer";
+    if (tag.includes("BASIN") || tag.includes("ANALİZ") || tag.includes("EKONOMİ") || handle.includes("ekonomi") || handle.includes("analiz")) return "media";
+    return "fan";
+  }
+
   function pushSocialPost(state, post) {
     ensureV12Fields(state);
     const cal = getCalendarDate(state);
-    state.socialFeed.unshift({
+    const followers = state.socialMeta?.followers || 500000;
+    const scale = clamp(followers / 1500000, 0.35, 18);
+    const category = inferSocialCategory(post);
+    const entry = {
       id: "soc_" + Math.random().toString(36).slice(2, 8),
       dateText: cal.shortDate,
       handle: post.handle || "@TribunSesi",
       author: post.author || post.name || "Taraftar Gündemi",
       tag: post.tag || "GÜNDEM",
+      category,
       tone: post.tone || "info",
-      likes: post.likes || randInt(620, 19500),
-      retweets: post.retweets || randInt(110, 4600),
+      verified: Boolean(post.verified || category === "official"),
+      liked: false,
+      likes: post.likes || Math.round(randInt(480, 9200) * scale),
+      retweets: post.retweets || Math.round(randInt(90, 2200) * scale),
+      replies: post.replies || Math.round(randInt(25, 680) * Math.sqrt(scale)),
       text: post.text
+    };
+    state.socialFeed.unshift(entry);
+    state.socialFeed = state.socialFeed.slice(0, 40);
+
+    // Organik takipçi değişimi
+    if (state.socialMeta) {
+      const delta = post.tone === "good"
+        ? Math.round(randInt(1800, 12000) * Math.sqrt(scale))
+        : post.tone === "bad"
+          ? -Math.round(randInt(900, 5500) * Math.sqrt(scale))
+          : Math.round(randInt(400, 2600) * Math.sqrt(scale));
+      state.socialMeta.followers = Math.max(25000, (state.socialMeta.followers || 250000) + delta);
+      state.socialMeta.followersDelta = delta;
+    }
+    return entry;
+  }
+
+  function formatCompactCount(num) {
+    const n = Math.max(0, Math.round(Number(num) || 0));
+    if (n >= 1000000) return `${(n / 1000000).toFixed(2).replace(".", ",")}M`;
+    if (n >= 1000) return `${(n / 1000).toFixed(1).replace(".", ",")}B`;
+    return String(n);
+  }
+
+  function getSocialHubSummary(state) {
+    ensureV12Fields(state);
+    const myClub = state.clubs?.[state.userClubId];
+    const clubName = myClub?.name || "Kulübümüz";
+    const clubSlug = clubName.replace(/[^A-Za-z0-9ÇçĞğİıÖöŞşÜü]/g, "");
+    const fans = state.trust?.fans ?? 70;
+    const media = state.trust?.media ?? 70;
+    const sentimentScore = Math.round(fans * 0.65 + media * 0.35);
+    const sentiment = sentimentScore >= 78
+      ? { label: "Coşkulu", icon: "🔥", tone: "good" }
+      : sentimentScore >= 58
+        ? { label: "Destekleyici", icon: "💚", tone: "info" }
+        : sentimentScore >= 40
+          ? { label: "Gergin", icon: "⚡", tone: "warn" }
+          : { label: "Tepkili", icon: "🚨", tone: "bad" };
+
+    const winStatus = getTransferWindowStatus(state);
+    const trends = [
+      `#${clubSlug}`,
+      winStatus.isOpen ? "#TransferNöbeti" : "#ŞampiyonlukYolu",
+      sentimentScore < 45 ? "#Yönetimİstifa" : "#BüyükBaşkan",
+      state.pendingElection ? "#KongreSeçimi" : "#EfsaneTribün"
+    ];
+    const curDay = state.dayOfSeason || 1;
+    const lastDay = state.socialMeta?.lastPresidentPostDay ?? -10;
+    const cooldownLeft = Math.max(0, 5 - (curDay - lastDay));
+
+    return {
+      clubName,
+      handle: `@${clubSlug}Resmi`,
+      followers: state.socialMeta?.followers || 250000,
+      followersFormatted: formatCompactCount(state.socialMeta?.followers || 250000),
+      followersDelta: state.socialMeta?.followersDelta || 0,
+      sentimentScore,
+      sentiment,
+      trends,
+      cooldownLeft,
+      canPublish: cooldownLeft === 0,
+      postsCount: (state.socialFeed || []).length
+    };
+  }
+
+  function likeSocialPost(state, postId) {
+    ensureV12Fields(state);
+    const post = (state.socialFeed || []).find((p) => p.id === postId);
+    if (!post) return { ok: false, msg: "Gönderi bulunamadı." };
+    post.liked = !post.liked;
+    post.likes = Math.max(0, (post.likes || 0) + (post.liked ? 1 : -1));
+    let bonusMsg = post.liked ? "❤️ Gönderi beğenildi." : "Beğeni geri alındı.";
+    const curDay = state.dayOfSeason || 1;
+    if (post.liked && (state.socialMeta?.lastLikeBonusDay ?? -10) < curDay) {
+      state.socialMeta.lastLikeBonusDay = curDay;
+      state.trust.fans = clamp((state.trust.fans || 65) + 1, 0, 100);
+      bonusMsg = "❤️ Taraftarla etkileşim kuruldu (+1 Taraftar Güveni)!";
+    }
+    saveGame(state);
+    return { ok: true, liked: post.liked, likes: post.likes, msg: bonusMsg };
+  }
+
+  function publishPresidentSocialPost(state, actionId) {
+    ensureV12Fields(state);
+    const camp = PRESIDENT_SOCIAL_CAMPAIGNS.find((c) => c.id === actionId);
+    if (!camp) return { ok: false, msg: "Geçersiz paylaşım türü." };
+    const curDay = state.dayOfSeason || 1;
+    const lastDay = state.socialMeta?.lastPresidentPostDay ?? -10;
+    const cdLeft = Math.max(0, 5 - (curDay - lastDay));
+    if (cdLeft > 0) {
+      return { ok: false, msg: `Yeni resmi paylaşım için ${cdLeft} gün beklemelisiniz.` };
+    }
+
+    const myClub = state.clubs?.[state.userClubId];
+    const clubName = myClub?.name || "Kulübümüz";
+    const clubSlug = clubName.replace(/[^A-Za-z0-9ÇçĞğİıÖöŞşÜü]/g, "");
+    const winStatus = getTransferWindowStatus(state);
+    let text = "";
+    let tone = "good";
+    let followerGain = 14000;
+
+    if (actionId === "thank_fans") {
+      state.trust.fans = clamp((state.trust.fans || 65) + 3, 0, 100);
+      (state.squad || []).forEach((p) => { p.morale = clamp((p.morale || 70) + 2, 10, 100); });
+      text = `Başkan ${state.chairmanName}: "Büyük ${clubName} taraftarı, desteğiniz sahadaki en büyük gücümüz! Birlikte tarihe geçeceğiz!" #${clubSlug} #EfsaneTribün`;
+      followerGain = 18000;
+    } else if (actionId === "transfer_tease") {
+      const bonusFan = winStatus.isOpen ? 5 : 2;
+      state.trust.fans = clamp((state.trust.fans || 65) + bonusFan, 0, 100);
+      state.trust.media = clamp((state.trust.media || 65) + 2, 0, 100);
+      text = winStatus.isOpen
+        ? `Başkan ${state.chairmanName}: "Transfer komitemiz gece gündüz çalışıyor. Büyük ${clubName} camiası yakında heyecan verici imzalara hazır olsun! ✈️🔥" #TransferNöbeti #${clubSlug}`
+        : `Başkan ${state.chairmanName}: "Gelecek transfer dönemi için şimdiden dünya çapında hedeflerle temas halindeyiz. Vizyonumuz net!" #TransferNöbeti #${clubSlug}`;
+      followerGain = 26000;
+    } else if (actionId === "back_squad") {
+      state.trust.squad = clamp((state.trust.squad || 65) + 4, 0, 100);
+      state.managerTrust = clamp((state.managerTrust || 72) + 3, 0, 100);
+      state.lockerRoomHarmony = clamp((state.lockerRoomHarmony || 75) + 2, 0, 100);
+      text = `Başkan ${state.chairmanName}: "Teknik heyetimize ve her bir futbolcumuza güvenimiz sonsuz. Armamız için son düdüğe kadar savaşacağız! 🛡️" #${clubSlug} #OmuzOmuza`;
+      followerGain = 15000;
+    } else if (actionId === "media_clapback") {
+      state.trust.fans = clamp((state.trust.fans || 65) + 4, 0, 100);
+      state.trust.media = clamp((state.trust.media || 65) - 3, 0, 100);
+      tone = "warn";
+      text = `Başkan ${state.chairmanName}: "${clubName} üzerinden algı yapanlara cevabımızı yeşil sahada vereceğiz. Kimse bu camianın hakkını yiyemez! ⚡" #${clubSlug} #Gündem`;
+      followerGain = 34000;
+    }
+
+    state.socialMeta.lastPresidentPostDay = curDay;
+    state.socialMeta.postsPublished = (state.socialMeta.postsPublished || 0) + 1;
+    state.socialMeta.followers = (state.socialMeta.followers || 250000) + followerGain;
+    state.socialMeta.followersDelta = followerGain;
+
+    const post = pushSocialPost(state, {
+      handle: `@${clubSlug}Resmi`,
+      author: `${clubName} Resmi`,
+      tag: camp.tag,
+      category: "official",
+      isOfficial: true,
+      verified: true,
+      tone,
+      text
     });
-    state.socialFeed = state.socialFeed.slice(0, 20);
+    saveGame(state);
+    return { ok: true, post, msg: `📢 Resmi kulüp paylaşımı yayında (+${formatCompactCount(followerGain)} yeni takipçi)!` };
   }
 
   function createPressConference(state) {
@@ -8104,6 +8421,10 @@ window.GameEngine = (function () {
     state.summerCamp = null;
     state.managerBriefingDoneDay = -1;
     state.lastManagerBriefingChoice = null;
+    if (state.socialMeta) {
+      state.socialMeta.lastPresidentPostDay = -10;
+      state.socialMeta.lastLikeBonusDay = -10;
+    }
 
     state.divisions.forEach((div) => {
       const fx = generateFixtures(div.clubIds);
@@ -8116,12 +8437,13 @@ window.GameEngine = (function () {
     state.euroCup = initEuroCup(state, nextEuroComp);
     state.preSeasonFriendlies = initPreSeasonFriendlies(state);
 
+    // Her sezon bitiminde yıllık Başkanlık Seçimi (Genel Kurul Kongresi)
     const avgTrust = (state.trust.fans + state.trust.squad + state.trust.media) / 3;
-    if (state.electionMode !== false && (finishedSeasonNum % 3 === 0 || avgTrust < 24)) {
+    if (state.electionMode !== false) {
       state.pendingElection = createElectionState(
         state,
-        Math.ceil(finishedSeasonNum / 3),
-        avgTrust < 24 && finishedSeasonNum % 3 !== 0
+        finishedSeasonNum,
+        avgTrust < 24
       );
       const congBonus = getChairmanSkillBonus(state, "congressShield");
       if (congBonus > 0 && state.pendingElection) {
@@ -8411,6 +8733,13 @@ window.GameEngine = (function () {
     syncTransferDatabase,
     getRealisticBuyerPool,
     getEligibleHijackRivals,
+    getClubLoanPackages,
+    payDebtAmount,
+    payOffAllDebt,
+    PRESIDENT_SOCIAL_CAMPAIGNS,
+    getSocialHubSummary,
+    likeSocialPost,
+    publishPresidentSocialPost,
     generateManagerCandidates,
     saveGame,
     loadGame

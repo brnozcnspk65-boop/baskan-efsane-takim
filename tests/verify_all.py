@@ -701,12 +701,63 @@ def run():
         }""")
         assert tier_check["poolCount"] >= 750 and tier_check["likenessCount"] >= 260, f"DB/Avatar counts too low: {tier_check}"
         assert tier_check["mbFound"] and tier_check["allSuperElite"] and not tier_check["hasBasaksehir"], f"Unrealistic hijack rivals for Mbappé: {tier_check}"
-        print(f"QA 14/14 PASS: Transfermarkt {tier_check['poolCount']} oyuncu araması (mbappe/odegaard/messi), {tier_check['likenessCount']} yıldız karikatürü ve gerçekçi çalım kademesi doğrulandı.")
+        print(f"QA 14/15 PASS: Transfermarkt {tier_check['poolCount']} oyuncu araması (mbappe/odegaard/messi), {tier_check['likenessCount']} yıldız karikatürü ve gerçekçi çalım kademesi doğrulandı.")
+
+        # CHECK 15: Boot Splash, Club-Scaled Bank Loans + Partial/Full Debt Payoff, & Interactive Social Media Hub
+        splash_ready = page.evaluate("() => document.getElementById('boot-splash-screen')?.getAttribute('data-boot-ready') === '1'")
+        assert splash_ready, "Boot splash screen missing or did not complete cleanly"
+
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.cash = Math.max(s.cash, 120000000);
+            s.debt = 0;
+            s.weeklyDebtPayment = 0;
+            if (s.socialMeta) s.socialMeta.lastPresidentPostDay = -10;
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-nav="invest"]', timeout=15000)
+        page.click('[data-nav="invest"]')
+        page.wait_for_selector('[data-sub-inv="ffp"]', timeout=10000)
+        page.click('[data-sub-inv="ffp"]')
+        page.wait_for_selector("#bank-loans-card", timeout=10000)
+        bank_hdr = page.text_content("#bank-loans-card") or ""
+        assert "Kredi Notu:" in bank_hdr and "8 taksit" in bank_hdr, f"Club-scaled bank card invalid: {bank_hdr[:220]}"
+        page.click('[data-loan-pkg="short_cash"]')
+        page.wait_for_timeout(150)
+        page.wait_for_selector("#btn-pay-debt-custom", timeout=10000)
+        debt_after_take = page.evaluate("() => window.GameEngine.loadGame().debt")
+        assert debt_after_take > 0, "short_cash loan did not add debt"
+        page.fill("#inp-debt-pay", "1000000")
+        page.click("#btn-pay-debt-custom")
+        page.wait_for_timeout(150)
+        debt_after_part = page.evaluate("() => window.GameEngine.loadGame().debt")
+        assert debt_after_part == debt_after_take - 1000000, f"Custom partial debt payment failed: {debt_after_take} -> {debt_after_part}"
+        page.click("#btn-pay-debt-all")
+        page.wait_for_timeout(150)
+        debt_after_all = page.evaluate("() => window.GameEngine.loadGame().debt")
+        assert debt_after_all == 0, f"Pay off all debt failed, remaining: {debt_after_all}"
+
+        page.click('[data-nav="home"]')
+        page.wait_for_selector('[data-home-agenda="social"]', timeout=10000)
+        page.click('[data-home-agenda="social"]')
+        page.wait_for_selector("#btn-open-social-hub", timeout=10000)
+        page.click("#btn-open-social-hub")
+        page.wait_for_selector("#social-hub-modal", timeout=10000)
+        page.click('[data-social-post="thank_fans"]')
+        page.wait_for_timeout(150)
+        page.locator("#social-hub-feed [data-social-like]").first.click()
+        page.wait_for_timeout(120)
+        soc_txt = page.text_content("#social-hub-modal") or ""
+        assert "Resmi" in soc_txt and "❤️" in soc_txt and "NaN" not in soc_txt, f"Social Hub UI invalid: {soc_txt[:240]}"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(100)
+        print("QA 15/15 PASS: Açılış Yükleme Ekranı, Kulüp Bazlı Banka/Esnek+Tam Borç Kapatma ve Gelişmiş Sosyal Medya Merkezi doğrulandı.")
 
         browser.close()
 
     assert len(errors) == 0, f"Runtime errors detected: {errors}"
-    print("\n✅ ALL 14/14 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
+    print("\n✅ ALL 15/15 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
 
 
 if __name__ == "__main__":

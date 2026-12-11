@@ -677,7 +677,7 @@
         <div class="surface-card" style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 13px;">
           <div>
             <div class="display-font" style="font-weight:800; font-size:15px; text-transform:uppercase; letter-spacing:0.04em;">Kampanyalı Başkanlık Seçimleri</div>
-            <div style="font-size:11px; color:var(--text-secondary);">${setupForm.electionMode ? "3 sezonda bir bütçeli ve propagandalı seçim kongresi yapılır" : "Seçimsiz Onursal Başkan modu"}</div>
+            <div style="font-size:11px; color:var(--text-secondary);">${setupForm.electionMode ? "Her sezon sonunda bütçeli ve propagandalı seçim kongresi yapılır" : "Seçimsiz Onursal Başkan modu"}</div>
           </div>
           <button id="btn-setup-election" class="btn ${setupForm.electionMode ? "btn-gold" : "btn-secondary"} btn-sm">${setupForm.electionMode ? "Açık" : "Kapalı"}</button>
         </div>
@@ -1989,22 +1989,45 @@
     const latestDeal = (state.transferHistoryFeed || [])[0];
     let agendaBodyHTML = "";
 
+    const socSummary = E.getSocialHubSummary(state);
     if (curAgenda === "social") {
       const posts = (state.socialFeed || []).slice(0, 4);
-      agendaBodyHTML = posts.length
-        ? `<div class="list-stack" style="gap:6px;">
-            ${posts.map((post) => `
-              <div class="social-card ${post.tone || "neutral"}">
-                <div class="social-meta">
-                  <span><strong style="color:#fff;">${post.author}</strong> <span class="social-handle">${post.handle}</span></span>
-                  <span class="badge-chip ${post.tone === "bad" ? "chip-red" : post.tone === "good" ? "chip-green" : "chip-gold"}" style="font-size:9px; padding:1px 6px;">${post.tag}</span>
+      agendaBodyHTML = `
+        <div class="social-hub-strip">
+          <div style="min-width:0;">
+            <div style="font-size:12px; font-weight:800; color:#f8fafc; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+              <span>${socSummary.handle}</span>
+              <span class="social-verified-badge" title="Resmi Kulüp Hesabı">✓</span>
+              <span class="badge-chip ${socSummary.sentiment.tone === "bad" ? "chip-red" : socSummary.sentiment.tone === "good" ? "chip-green" : "chip-gold"}" style="font-size:9px; padding:1px 6px;">${socSummary.sentiment.icon} ${socSummary.sentiment.label}</span>
+            </div>
+            <div style="font-size:10.5px; color:var(--text-secondary); margin-top:2px;">
+              <strong>${socSummary.followersFormatted}</strong> takipçi • ${socSummary.trends.slice(0, 3).join(" ")}
+            </div>
+          </div>
+          <button id="btn-open-social-hub" type="button" class="btn btn-gold btn-sm" style="flex-shrink:0; font-size:11px; padding:5px 9px;">📱 Sosyal Merkez</button>
+        </div>
+        ${posts.length
+          ? `<div class="list-stack" style="gap:6px; margin-top:6px;">
+              ${posts.map((post) => `
+                <div class="social-card ${post.tone || "neutral"}">
+                  <div class="social-meta">
+                    <span><strong style="color:#fff;">${post.author}</strong>${post.verified ? ` <span class="social-verified-badge">✓</span>` : ""} <span class="social-handle">${post.handle}</span></span>
+                    <span class="badge-chip ${post.tone === "bad" ? "chip-red" : post.tone === "good" ? "chip-green" : "chip-gold"}" style="font-size:9px; padding:1px 6px;">${post.tag}</span>
+                  </div>
+                  <div class="social-text">${String(post.text || "").replace(/(#[A-Za-z0-9ÇçĞğİıÖöŞşÜü]+)/g, `<span style="color:var(--sky); font-weight:700;">$1</span>`)}</div>
+                  <div class="social-foot">
+                    <span>${post.dateText || ""}</span>
+                    <span style="display:flex; align-items:center; gap:10px;">
+                      <span>💬 ${(post.replies || 0).toLocaleString("tr-TR")}</span>
+                      <span>🔁 ${(post.retweets || 0).toLocaleString("tr-TR")}</span>
+                      <button type="button" class="social-like-btn ${post.liked ? "liked" : ""}" data-social-like="${post.id}">${post.liked ? "❤️" : "🤍"} ${(post.likes || 0).toLocaleString("tr-TR")}</button>
+                    </span>
+                  </div>
                 </div>
-                <div class="social-text">${String(post.text || "").replace(/(#[A-Za-z0-9ÇçĞğİıÖöŞşÜü]+)/g, `<span style="color:var(--sky); font-weight:700;">$1</span>`)}</div>
-                <div class="social-foot"><span>${post.dateText || ""}</span><span>🔁 ${(post.retweets || 0).toLocaleString("tr-TR")} &nbsp; ❤️ ${(post.likes || 0).toLocaleString("tr-TR")}</span></div>
-              </div>
-            `).join("")}
-          </div>`
-        : `<div style="font-size:12px; color:var(--text-muted); padding:6px 2px;">Henüz taraftar paylaşımı yok.</div>`;
+              `).join("")}
+            </div>`
+          : `<div style="font-size:12px; color:var(--text-muted); padding:6px 2px;">Henüz taraftar paylaşımı yok.</div>`}
+      `;
     } else if (curAgenda === "paper") {
       agendaBodyHTML = paper
         ? `<div id="btn-home-newspaper" class="newspaper-teaser" style="margin:0;">
@@ -2072,7 +2095,7 @@
       <section class="agenda-card">
         <div class="agenda-tabs">
           <button type="button" class="agenda-tab ${curAgenda === "inbox" ? "active" : ""}" data-home-agenda="inbox">Gelen${unreadInbox ? ` (${unreadInbox})` : ""}</button>
-          <button type="button" class="agenda-tab ${curAgenda === "social" ? "active" : ""}" data-home-agenda="social">Taraftar</button>
+          <button type="button" class="agenda-tab ${curAgenda === "social" ? "active" : ""}" data-home-agenda="social">📱 Sosyal (${socSummary.followersFormatted})</button>
           <button type="button" class="agenda-tab ${curAgenda === "paper" ? "active" : ""}" data-home-agenda="paper">Gazete${paper?.unread ? " ●" : ""}</button>
         </div>
         ${agendaBodyHTML}
@@ -2866,24 +2889,40 @@
       .trim()
       .replace(/\s+/g, " ");
 
-    const q = foldSearchText(searchFilter.query);
-    const qTokens = q ? q.split(" ") : [];
-    const filtered = (state.transferPool || []).filter((p) => {
-      if (qTokens.length) {
-        const hay = `${foldSearchText(p.name)} ${foldSearchText(p.sellerClub)}`;
-        if (!qTokens.every((tok) => hay.includes(tok))) return false;
-      }
-      if (searchFilter.pos !== "ALL" && p.pos !== searchFilter.pos) return false;
-      if (searchFilter.ageBand === "U21" && p.age > 21) return false;
-      if (searchFilter.ageBand === "PRIME" && (p.age < 22 || p.age > 28)) return false;
-      if (searchFilter.ageBand === "VET" && p.age < 29) return false;
-      if (searchFilter.status === "listed" && p.transferStatus !== "listed") return false;
-      if (searchFilter.status === "loan" && p.transferStatus !== "loan") return false;
-      if (searchFilter.status === "interested" && E.getPlayerTransferInterest(state, p).code === "no") return false;
-      if (searchFilter.maxPriceM !== "ALL" && p.askingPrice > Number(searchFilter.maxPriceM) * 1000000) return false;
+    const computeTransferSearch = () => {
+      const q = foldSearchText(searchFilter.query);
+      const qTokens = q ? q.split(" ") : [];
+      const filtered = (state.transferPool || []).filter((p) => {
+        if (qTokens.length) {
+          const hay = `${foldSearchText(p.name)} ${foldSearchText(p.sellerClub)}`;
+          if (!qTokens.every((tok) => hay.includes(tok))) return false;
+        }
+        if (searchFilter.pos !== "ALL" && p.pos !== searchFilter.pos) return false;
+        if (searchFilter.ageBand === "U21" && p.age > 21) return false;
+        if (searchFilter.ageBand === "PRIME" && (p.age < 22 || p.age > 28)) return false;
+        if (searchFilter.ageBand === "VET" && p.age < 29) return false;
+        if (searchFilter.status === "listed" && p.transferStatus !== "listed") return false;
+        if (searchFilter.status === "loan" && p.transferStatus !== "loan") return false;
+        if (searchFilter.status === "interested" && E.getPlayerTransferInterest(state, p).code === "no") return false;
+        if (searchFilter.maxPriceM !== "ALL" && p.askingPrice > Number(searchFilter.maxPriceM) * 1000000) return false;
+        return true;
+      }).sort((a, b) => b.ovr - a.ovr);
+      const maxShow = q ? 60 : 25;
+      return {
+        metaText: `Transfermarkt Havuzu: ${(state.transferPool || []).length} oyuncu • Sonuç: ${filtered.length} (En yüksek ${Math.min(filtered.length, maxShow)} listeleniyor)`,
+        cardsHTML: filtered.slice(0, maxShow).map(renderMarketPlayerCard).join("")
+      };
+    };
+    window.__baskanUpdateTransferSearch = () => {
+      const metaEl = document.getElementById("tr-search-meta");
+      const listEl = document.getElementById("tr-search-results");
+      if (!metaEl || !listEl) return false;
+      const out = computeTransferSearch();
+      metaEl.textContent = out.metaText;
+      listEl.innerHTML = out.cardsHTML;
       return true;
-    }).sort((a, b) => b.ovr - a.ovr);
-    const maxShow = q ? 60 : 25;
+    };
+    const searchOut = computeTransferSearch();
 
     return `
       ${tabs}
@@ -2919,8 +2958,8 @@
           </select>
         </div>
       </section>
-      <div style="font-size:11px; color:var(--text-muted); padding:0 2px; font-weight:600;">Transfermarkt Havuzu: ${(state.transferPool || []).length} oyuncu • Sonuç: ${filtered.length} (En yüksek ${Math.min(filtered.length, maxShow)} listeleniyor)</div>
-      <div class="list-stack">${filtered.slice(0, maxShow).map(renderMarketPlayerCard).join("")}</div>
+      <div id="tr-search-meta" style="font-size:11px; color:var(--text-muted); padding:0 2px; font-weight:600;">${searchOut.metaText}</div>
+      <div id="tr-search-results" class="list-stack">${searchOut.cardsHTML}</div>
     `;
   }
 
@@ -3107,31 +3146,71 @@
           </div>
         </section>
 
-        <section class="surface-card tabular">
-          <div class="card-header">
-            <h2 class="card-title">🏦 Banka Kredi Paketleri</h2>
-            <span class="badge-chip chip-red">Borç: ${E.formatEuro(state.debt)}</span>
-          </div>
-          <div class="list-stack" style="margin-bottom:10px;">
-            ${(window.GAME_DATA.loanPackages || []).map((pkg) => {
-              const unlocked = prestige >= pkg.minPrestige;
-              return `
-                <div class="player-row" style="cursor:default; opacity:${unlocked ? 1 : 0.5};">
-                  <div>
-                    <div style="font-weight:700; font-size:13px;">${pkg.name}</div>
-                    <div style="font-size:11px; color:var(--text-secondary);">${pkg.desc} (%${Math.round(pkg.interestRate * 100)} faiz)</div>
+        ${(() => {
+          const loanPkgs = E.getClubLoanPackages(state);
+          const rating = loanPkgs[0]?.creditRating || "A";
+          const tierLabel = loanPkgs[0]?.tierLabel || "Standart Limit";
+          const maxCap = loanPkgs[0]?.maxDebtCap || 20000000;
+          const maxPayable = Math.max(0, Math.min(Math.floor(state.cash || 0), Math.round(state.debt || 0)));
+          const defaultPay = maxPayable > 0 ? Math.max(1000, Math.round(maxPayable * 0.5)) : 0;
+          const canPayAll = state.debt > 0 && state.cash >= state.debt;
+          return `
+            <section id="bank-loans-card" class="surface-card tabular">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">🏦 Kulüp Bazlı Banka & Kredi</h2>
+                  <div style="font-size:10.5px; color:var(--text-secondary); margin-top:2px;">
+                    Kredi Notu: <strong style="color:var(--gold);">${rating}</strong> • ${tierLabel} • Azami Risk: <strong>${E.formatEuro(maxCap)}</strong>
                   </div>
-                  <button class="btn btn-secondary btn-sm" data-loan-pkg="${pkg.id}" ${!unlocked ? "disabled" : ""}>
-                    ${unlocked ? `+${E.formatEuro(pkg.principal)}` : `Prestij ${pkg.minPrestige}`}
-                  </button>
                 </div>
-              `;
-            }).join("")}
-          </div>
-          <button id="btn-pay-loan" class="btn btn-primary btn-sm btn-block" ${state.debt <= 0 || state.cash < 100000 ? "disabled" : ""}>
-            💳 Borçtan 100B € Erken Kapat
-          </button>
-        </section>
+                <span class="badge-chip chip-red">Borç: ${E.formatEuro(state.debt)}</span>
+              </div>
+              <div class="list-stack" style="margin-bottom:10px;">
+                ${loanPkgs.map((pkg) => `
+                  <div class="player-row" style="cursor:default; opacity:${pkg.unlocked ? 1 : 0.5}; align-items:center;">
+                    <div style="min-width:0;">
+                      <div style="font-weight:700; font-size:13px;">${pkg.name}</div>
+                      <div style="font-size:11px; color:var(--text-secondary);">
+                        <strong>${pkg.weeks} taksit</strong> • Haftalık <strong style="color:var(--crimson);">-${E.formatEuro(pkg.weeklyInstallment)}</strong> • %${Math.round(pkg.effectiveRate * 100)} faiz (Toplam ${E.formatEuro(pkg.totalRepay)})
+                      </div>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" data-loan-pkg="${pkg.id}" ${!pkg.unlocked ? "disabled" : ""} style="flex-shrink:0;">
+                      ${pkg.unlocked ? `+${E.formatEuro(pkg.principal)}` : `Prestij ${pkg.minPrestige}`}
+                    </button>
+                  </div>
+                `).join("")}
+              </div>
+
+              <div id="debt-repay-panel" style="padding:10px; border-radius:10px; background:rgba(8,22,16,0.65); border:1px solid var(--border-hairline); display:flex; flex-direction:column; gap:8px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px;">
+                  <strong>💳 Esnek Borç Ödeme</strong>
+                  <span style="color:var(--text-secondary);">Haftalık Taksit: <strong style="color:var(--crimson);">-${E.formatEuro(state.weeklyDebtPayment || 0)}</strong></span>
+                </div>
+                ${state.debt > 0 ? `
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <input id="rng-debt-pay" type="range" min="${maxPayable > 0 ? 1000 : 0}" max="${maxPayable}" step="${maxPayable >= 1000000 ? 50000 : 10000}" value="${defaultPay}" style="flex:1; accent-color:var(--gold);" ${maxPayable <= 0 ? "disabled" : ""} />
+                    <input id="inp-debt-pay" type="number" min="1" max="${maxPayable}" value="${defaultPay}" class="input-field" style="width:122px; min-height:34px; padding:4px 8px; font-size:12px; text-align:right;" ${maxPayable <= 0 ? "disabled" : ""} />
+                  </div>
+                  <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;">
+                    <button type="button" class="btn btn-secondary btn-sm" data-debt-pct="0.25" ${maxPayable <= 0 ? "disabled" : ""}>%25 Öde</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-debt-pct="0.50" ${maxPayable <= 0 ? "disabled" : ""}>%50 Öde</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-debt-pct="0.75" ${maxPayable <= 0 ? "disabled" : ""}>%75 Öde</button>
+                  </div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+                    <button id="btn-pay-debt-custom" type="button" class="btn btn-primary btn-sm" ${maxPayable <= 0 ? "disabled" : ""}>
+                      💳 Seçili Tutarı Öde
+                    </button>
+                    <button id="btn-pay-debt-all" type="button" class="btn btn-gold btn-sm" ${!canPayAll ? "disabled" : ""}>
+                      ✅ Tüm Borçları Kapat (${E.formatEuro(state.debt)})
+                    </button>
+                  </div>
+                ` : `
+                  <div style="font-size:11.5px; color:var(--emerald); font-weight:700;">✅ Kulübün aktif banka borcu bulunmuyor!</div>
+                `}
+              </div>
+            </section>
+          `;
+        })()}
       `;
     }
 
@@ -3594,6 +3673,116 @@
      ======================================================================== */
   function renderModalHTML(userClub) {
     if (!activeModal) return "";
+
+    /* GELİŞMİŞ SOSYAL MEDYA MERKEZİ MODALI */
+    if (activeModal.type === "socialHub") {
+      const sum = E.getSocialHubSummary(state);
+      const curCat = activeModal.filter || "all";
+      const allPosts = state.socialFeed || [];
+      const shownPosts = curCat === "all"
+        ? allPosts
+        : allPosts.filter((p) => (p.category || "fan") === curCat);
+      const campaigns = E.PRESIDENT_SOCIAL_CAMPAIGNS || [];
+      const deltaStr = sum.followersDelta >= 0
+        ? `+${sum.followersDelta.toLocaleString("tr-TR")}`
+        : `${sum.followersDelta.toLocaleString("tr-TR")}`;
+
+      return `
+        <div class="modal-backdrop" id="modal-close-bg">
+          <div id="social-hub-modal" class="modal-sheet" onclick="event.stopPropagation()" style="max-height:88vh; overflow-y:auto;">
+            <div class="modal-header">
+              <div style="display:flex; align-items:center; gap:7px;">
+                <h2 class="card-title" style="margin:0;">📱 Sosyal Medya Merkezi</h2>
+                <span class="social-verified-badge" title="Doğrulanmış Resmi Kulüp Hesabı">✓</span>
+              </div>
+              <button id="btn-modal-close" class="icon-btn" type="button">✕</button>
+            </div>
+
+            <div class="social-profile-hero tabular">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                <div style="min-width:0;">
+                  <div style="font-size:15px; font-weight:800; color:#fff; display:flex; align-items:center; gap:5px;">
+                    <span>${sum.clubName}</span>
+                    <span class="social-verified-badge">✓</span>
+                  </div>
+                  <div style="font-size:11.5px; color:var(--text-secondary);">${sum.handle} • Başkan: ${state.chairmanName}</div>
+                </div>
+                <span class="badge-chip ${sum.sentiment.tone === "bad" ? "chip-red" : sum.sentiment.tone === "good" ? "chip-green" : "chip-gold"}">
+                  ${sum.sentiment.icon} ${sum.sentiment.label} (${sum.sentimentScore}/100)
+                </span>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:10px;">
+                <div class="social-stat-box">
+                  <div style="font-size:10px; color:var(--text-secondary);">Takipçi</div>
+                  <div id="social-hub-followers" style="font-size:15px; font-weight:800; color:#fff;">${sum.followersFormatted}</div>
+                  <div style="font-size:9.5px; color:${sum.followersDelta >= 0 ? "var(--emerald)" : "var(--crimson)"}; font-weight:700;">${deltaStr}</div>
+                </div>
+                <div class="social-stat-box">
+                  <div style="font-size:10px; color:var(--text-secondary);">Taraftar Güveni</div>
+                  <div style="font-size:15px; font-weight:800; color:var(--gold);">%${Math.round(state.trust?.fans || 0)}</div>
+                  <div style="font-size:9.5px; color:var(--text-muted);">Tribün Nabzı</div>
+                </div>
+                <div class="social-stat-box">
+                  <div style="font-size:10px; color:var(--text-secondary);">Medya İlişkisi</div>
+                  <div style="font-size:15px; font-weight:800; color:var(--sky);">%${Math.round(state.trust?.media || 0)}</div>
+                  <div style="font-size:9.5px; color:var(--text-muted);">${sum.postsCount} Gönderi</div>
+                </div>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:9px;">
+                ${sum.trends.map((tr) => `<span class="social-trend-pill">${tr}</span>`).join("")}
+              </div>
+            </div>
+
+            <div class="surface-card" style="padding:10px; margin-bottom:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
+                <strong style="font-size:12px; color:var(--gold);">📢 Başkan Resmi Paylaşım Stüdyosu</strong>
+                <span style="font-size:10.5px; color:${sum.canPublish ? "var(--emerald)" : "var(--text-muted)"}; font-weight:700;">
+                  ${sum.canPublish ? "Paylaşıma Hazır" : `${sum.cooldownLeft} gün bekleme`}
+                </span>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                ${campaigns.map((c) => `
+                  <button type="button" class="social-compose-btn" data-social-post="${c.id}" ${!sum.canPublish ? "disabled" : ""}>
+                    <div style="font-weight:800; font-size:11.5px; color:#fff;">${c.icon} ${c.title}</div>
+                    <div style="font-size:10px; color:var(--text-secondary); margin-top:2px; line-height:1.3;">${c.desc}</div>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="sub-tabs" style="margin-bottom:8px;">
+              <button type="button" class="sub-tab ${curCat === "all" ? "active" : ""}" data-social-filter="all">Tümü</button>
+              <button type="button" class="sub-tab ${curCat === "official" ? "active" : ""}" data-social-filter="official">Resmi</button>
+              <button type="button" class="sub-tab ${curCat === "fan" ? "active" : ""}" data-social-filter="fan">Taraftar</button>
+              <button type="button" class="sub-tab ${curCat === "transfer" ? "active" : ""}" data-social-filter="transfer">Transfer</button>
+              <button type="button" class="sub-tab ${curCat === "media" ? "active" : ""}" data-social-filter="media">Medya</button>
+            </div>
+
+            <div id="social-hub-feed" class="list-stack" style="gap:7px;">
+              ${shownPosts.length
+                ? shownPosts.slice(0, 20).map((post) => `
+                  <div class="social-card ${post.tone || "neutral"}">
+                    <div class="social-meta">
+                      <span><strong style="color:#fff;">${post.author}</strong>${post.verified ? ` <span class="social-verified-badge">✓</span>` : ""} <span class="social-handle">${post.handle}</span></span>
+                      <span class="badge-chip ${post.tone === "bad" ? "chip-red" : post.tone === "good" ? "chip-green" : "chip-gold"}" style="font-size:9px; padding:1px 6px;">${post.tag}</span>
+                    </div>
+                    <div class="social-text">${String(post.text || "").replace(/(#[A-Za-z0-9ÇçĞğİıÖöŞşÜü]+)/g, `<span style="color:var(--sky); font-weight:700;">$1</span>`)}</div>
+                    <div class="social-foot">
+                      <span>${post.dateText || ""}</span>
+                      <span style="display:flex; align-items:center; gap:10px;">
+                        <span>💬 ${(post.replies || 0).toLocaleString("tr-TR")}</span>
+                        <span>🔁 ${(post.retweets || 0).toLocaleString("tr-TR")}</span>
+                        <button type="button" class="social-like-btn ${post.liked ? "liked" : ""}" data-social-like="${post.id}">${post.liked ? "❤️" : "🤍"} ${(post.likes || 0).toLocaleString("tr-TR")}</button>
+                      </span>
+                    </div>
+                  </div>
+                `).join("")
+                : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px;">Bu kategoride henüz paylaşım yok.</div>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     /* EFSANE SPOR GAZETESİ MODALI */
     if (activeModal.type === "newspaper") {
@@ -4880,6 +5069,39 @@
     document.getElementById("btn-header-feedback")?.addEventListener("click", () => { openPlayerFeedbackDialog(state); });
     document.getElementById("btn-open-feedback")?.addEventListener("click", () => { openPlayerFeedbackDialog(state); });
     document.getElementById("btn-open-guide-settings")?.addEventListener("click", () => { activeModal = { type: "onboarding", stepIdx: 0 }; renderApp(); });
+    document.getElementById("btn-open-social-hub")?.addEventListener("click", () => {
+      resetDaySpamGuard();
+      SFX?.playClick?.();
+      activeModal = { type: "socialHub", filter: "all" };
+      renderApp();
+    });
+    rootEl.querySelectorAll("[data-social-filter]").forEach((btn) => {
+      btn.onclick = () => {
+        if (activeModal?.type === "socialHub") {
+          activeModal.filter = btn.dataset.socialFilter || "all";
+          renderApp();
+        }
+      };
+    });
+    rootEl.querySelectorAll("[data-social-like]").forEach((btn) => {
+      btn.onclick = () => {
+        resetDaySpamGuard();
+        SFX?.playClick?.();
+        const res = E.likeSocialPost(state, btn.dataset.socialLike);
+        if (res.msg) showToast(res.msg);
+        renderApp();
+      };
+    });
+    rootEl.querySelectorAll("[data-social-post]").forEach((btn) => {
+      btn.onclick = () => {
+        resetDaySpamGuard();
+        const res = E.publishPresidentSocialPost(state, btn.dataset.socialPost);
+        if (res.ok) SFX?.playSkillUnlock?.();
+        else SFX?.playClick?.();
+        showToast(res.msg);
+        renderApp();
+      };
+    });
 
     document.getElementById("modal-close-bg")?.addEventListener("click", () => {
       if ((state.pendingElection && activeModal?.type === "election") || (activeModal?.type === "jobOffers" && activeModal?.data?.reason === "sacked")) {
@@ -5582,6 +5804,20 @@
       if (qInput) {
         qInput.oninput = (e) => {
           searchFilter.query = e.target.value;
+          if (typeof window.__baskanUpdateTransferSearch === "function" && window.__baskanUpdateTransferSearch()) {
+            bindNegotiationRowClicks();
+            const resBox = document.getElementById("tr-search-results");
+            resBox?.querySelectorAll("[data-shortlist-toggle]").forEach((btn) => {
+              btn.onclick = (ev) => {
+                ev.stopPropagation();
+                resetDaySpamGuard();
+                const res = E.toggleShortlistPlayer(state, btn.dataset.shortlistToggle);
+                showToast(res.msg);
+                renderApp();
+              };
+            });
+            return;
+          }
           const pos = qInput.selectionStart;
           renderApp();
           const newInp = document.getElementById("inp-tr-query");
@@ -5670,15 +5906,45 @@
       });
 
       rootEl.querySelectorAll("[data-loan-pkg]").forEach((btn) => {
-        btn.onclick = () => { showToast(E.takeLoanPackage(state, btn.dataset.loanPkg).msg); renderApp(); };
+        btn.onclick = () => {
+          resetDaySpamGuard();
+          const res = E.takeLoanPackage(state, btn.dataset.loanPkg);
+          showToast(res.msg);
+          renderApp();
+        };
       });
-      document.getElementById("btn-pay-loan")?.addEventListener("click", () => {
-        if (state.cash < 100000 || state.debt <= 0) return;
-        const pay = Math.min(100000, state.debt);
-        state.cash -= pay; state.debt -= pay;
-        if (state.debt <= 0) state.weeklyDebtPayment = 0;
-        E.saveGame(state);
-        showToast(`${E.formatEuro(pay)} borç kapatıldı.`);
+      const debtRng = document.getElementById("rng-debt-pay");
+      const debtInp = document.getElementById("inp-debt-pay");
+      if (debtRng && debtInp) {
+        debtRng.oninput = () => { debtInp.value = debtRng.value; };
+        debtInp.oninput = () => {
+          const maxV = Number(debtRng.max || 0);
+          const v = Math.max(0, Math.min(maxV, Math.round(Number(debtInp.value) || 0)));
+          debtRng.value = String(v);
+        };
+      }
+      rootEl.querySelectorAll("[data-debt-pct]").forEach((btn) => {
+        btn.onclick = () => {
+          const pct = Number(btn.dataset.debtPct || 0.5);
+          const maxPayable = Math.max(0, Math.min(Math.floor(state.cash || 0), Math.round(state.debt || 0)));
+          const amt = Math.max(1000, Math.min(maxPayable, Math.round(maxPayable * pct)));
+          if (debtRng) debtRng.value = String(amt);
+          if (debtInp) debtInp.value = String(amt);
+        };
+      });
+      document.getElementById("btn-pay-debt-custom")?.addEventListener("click", () => {
+        resetDaySpamGuard();
+        const amt = Number(debtInp?.value || debtRng?.value || 0);
+        const res = E.payDebtAmount(state, amt);
+        if (res.ok) SFX?.playClick?.();
+        showToast(res.msg);
+        renderApp();
+      });
+      document.getElementById("btn-pay-debt-all")?.addEventListener("click", () => {
+        resetDaySpamGuard();
+        const res = E.payOffAllDebt(state);
+        if (res.ok) SFX?.playSkillUnlock?.();
+        showToast(res.msg);
         renderApp();
       });
 
@@ -5744,6 +6010,25 @@
     });
   }
 
+  function finishBootSplash() {
+    const splash = document.getElementById("boot-splash-screen");
+    if (!splash) return;
+    const bar = document.getElementById("boot-splash-bar");
+    const status = document.getElementById("boot-splash-status");
+    const isAuto = typeof navigator !== "undefined" && Boolean(navigator.webdriver);
+    if (bar) bar.style.width = "72%";
+    if (status) status.textContent = "Kulüp ofisi ve canlı transfer piyasası hazırlandı!";
+    setTimeout(() => {
+      if (bar) bar.style.width = "100%";
+      if (status) status.textContent = "Hazır • İyi oyunlar Sayın Başkan!";
+      splash.setAttribute("data-boot-ready", "1");
+      setTimeout(() => {
+        splash.classList.add("boot-splash-hide");
+        setTimeout(() => { splash.style.display = "none"; }, 240);
+      }, isAuto ? 40 : 280);
+    }, isAuto ? 30 : 240);
+  }
+
   if (state) {
     selectedDivIdx = Math.max(0, state.divisions.findIndex((d) => d.clubIds.includes(state.userClubId)));
     syncClubTheme();
@@ -5751,4 +6036,5 @@
   } else {
     renderNewCareerScreen();
   }
+  finishBootSplash();
 })();

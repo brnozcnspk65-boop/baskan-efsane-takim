@@ -601,88 +601,105 @@ window.CartoonArt = (function () {
   }
 
   let uidCounter = 0;
+  const AVATAR_SVG_CACHE = new Map();
+  const AVATAR_CACHE_LIMIT = 600;
 
   function renderPlayerAvatar(person, club, size = 52) {
-    const prof = resolveTraitProfile(person);
+    const cleanName = String(person?.name || "Futbolcu").trim();
+    const age = person?.age || 25;
     const morale = person?.morale ?? 78;
+    const moraleBand = morale >= 75 ? 2 : morale >= 50 ? 1 : 0;
     const primary = club?.primary || "#d4a017";
     const secondary = club?.secondary || "#0f5132";
     const isSuit = !!person?.isStaff;
-    const browTilt = morale < 50 ? 1.8 : morale >= 80 ? -1.2 : 0;
-    const hairParts = renderHairFrontAndBack(prof.hairStyle, prof.hairColor);
-    const browColor = prof.hairColor === HAIR.platinum ? "#6b4f26" : prof.hairColor;
-    const clipId = `av_${prof.seed}_${size}_${(++uidCounter) % 9999}`;
+    const cacheKey = `${cleanName}|${age}|${moraleBand}|${primary}|${secondary}|${size}|${isSuit ? 1 : 0}`;
+    const clipId = `av_${hashNameOnly(cleanName)}_${size}_${(++uidCounter) % 9999}`;
 
-    const outfit = isSuit
-      ? `
-        <path d="M12 79C14 63 25 58 40 58C55 58 66 63 68 79H12Z" fill="#151f2e"/>
-        <path d="M28 58L40 75L52 58" fill="#0f172a"/>
-        <polygon points="34,58 40,74 46,58" fill="#f8fafc"/>
-        <polygon points="38.4,60 41.6,60 42.6,74 37.4,74" fill="${primary}"/>
-      `
-      : `
-        <path d="M12 79C14 63 25 58 40 58C55 58 66 63 68 79H12Z" fill="${primary}"/>
-        <path d="M25 59.5H31.5V79H25V59.5ZM48.5 59.5H55V79H48.5V59.5Z" fill="${secondary}" fill-opacity="0.9"/>
-        <path d="M30.5 58L40 65.5L49.5 58" stroke="#ffffff" stroke-width="2.2" fill="none"/>
+    let tpl = AVATAR_SVG_CACHE.get(cacheKey);
+    if (!tpl) {
+      const prof = resolveTraitProfile(person);
+      const browTilt = morale < 50 ? 1.8 : morale >= 80 ? -1.2 : 0;
+      const hairParts = renderHairFrontAndBack(prof.hairStyle, prof.hairColor);
+      const browColor = prof.hairColor === HAIR.platinum ? "#6b4f26" : prof.hairColor;
+
+      const outfit = isSuit
+        ? `
+          <path d="M12 79C14 63 25 58 40 58C55 58 66 63 68 79H12Z" fill="#151f2e"/>
+          <path d="M28 58L40 75L52 58" fill="#0f172a"/>
+          <polygon points="34,58 40,74 46,58" fill="#f8fafc"/>
+          <polygon points="38.4,60 41.6,60 42.6,74 37.4,74" fill="${primary}"/>
+        `
+        : `
+          <path d="M12 79C14 63 25 58 40 58C55 58 66 63 68 79H12Z" fill="${primary}"/>
+          <path d="M25 59.5H31.5V79H25V59.5ZM48.5 59.5H55V79H48.5V59.5Z" fill="${secondary}" fill-opacity="0.9"/>
+          <path d="M30.5 58L40 65.5L49.5 58" stroke="#ffffff" stroke-width="2.2" fill="none"/>
+        `;
+
+      const specialSVG = prof.special === "mask"
+        ? `<!-- Osimhen Koruyucu Karbon Maske -->
+           <path d="M23 32.5C27 29.5 34 29.5 40 31.5C46 29.5 53 29.5 57 32.5L56 42.5C51 44 45 43.5 42 41.5H38C35 43.5 29 44 24 42.5L23 32.5Z" fill="#141619" fill-opacity="0.92" stroke="#3f3f46" stroke-width="0.9"/>
+           <ellipse cx="32.5" cy="36.5" rx="4.4" ry="3.3" fill="${prof.skin[0]}"/>
+           <ellipse cx="47.5" cy="36.5" rx="4.4" ry="3.3" fill="${prof.skin[0]}"/>`
+        : prof.special === "tattoo_neck"
+          ? `<path d="M35 54Q37 56 36 58" stroke="#1e293b" stroke-opacity="0.45" stroke-width="1.6" fill="none"/>`
+          : "";
+
+      tpl = `
+        <svg width="${size}" height="${size}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <radialGradient id="bg___AVCID__" cx="50%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#1e2d42"/>
+              <stop offset="100%" stop-color="#0b121c"/>
+            </radialGradient>
+            <clipPath id="__AVCID__">
+              <circle cx="40" cy="40" r="37"/>
+            </clipPath>
+          </defs>
+          <circle cx="40" cy="40" r="38" fill="url(#bg___AVCID__)" stroke="rgba(255,255,255,0.16)" stroke-width="1.8"/>
+          <g clip-path="url(#__AVCID__)">
+            ${hairParts.back}
+            ${outfit}
+            <!-- Boyun ve Çene Gölgesi -->
+            <rect x="33.5" y="50" width="13" height="11" rx="4.5" fill="${prof.skin[1]}"/>
+            ${prof.special === "tattoo_neck" ? specialSVG : ""}
+            <!-- Kulaklar -->
+            <ellipse cx="21" cy="39" rx="3.8" ry="4.8" fill="${prof.skin[1]}"/>
+            <ellipse cx="59" cy="39" rx="3.8" ry="4.8" fill="${prof.skin[1]}"/>
+            <!-- Yüz / Kafa Anatomisi -->
+            <path d="M22 33C22 21.5 29.5 16.5 40 16.5C50.5 16.5 58 21.5 58 33V40C58 50.5 50.5 57.5 40 57.5C29.5 57.5 22 50.5 22 40V33Z" fill="${prof.skin[0]}"/>
+            <!-- Elmacık & Alın Işığı -->
+            <ellipse cx="40" cy="25" rx="10" ry="4" fill="#ffffff" fill-opacity="0.09"/>
+            <ellipse cx="28.5" cy="42.5" rx="3.5" ry="2" fill="#e11d48" fill-opacity="0.11"/>
+            <ellipse cx="51.5" cy="42.5" rx="3.5" ry="2" fill="#e11d48" fill-opacity="0.11"/>
+            ${prof.special === "mask" ? specialSVG : ""}
+            <!-- Gözler -->
+            <ellipse cx="32.8" cy="36.5" rx="3.3" ry="3.1" fill="#ffffff"/>
+            <ellipse cx="47.2" cy="36.5" rx="3.3" ry="3.1" fill="#ffffff"/>
+            <circle cx="33.2" cy="36.7" r="1.85" fill="#111827"/>
+            <circle cx="47.6" cy="36.7" r="1.85" fill="#111827"/>
+            <circle cx="33.9" cy="35.9" r="0.7" fill="#ffffff"/>
+            <circle cx="48.3" cy="35.9" r="0.7" fill="#ffffff"/>
+            <!-- Kaşlar -->
+            <path d="M28 ${31.5 + browTilt}Q32.8 29.3 37 ${31.4 - browTilt}" stroke="${browColor}" stroke-width="2.3" stroke-linecap="round"/>
+            <path d="M43 ${31.4 - browTilt}Q47.2 29.3 52 ${31.5 + browTilt}" stroke="${browColor}" stroke-width="2.3" stroke-linecap="round"/>
+            <!-- Burun -->
+            <path d="M40 36.2V42.4L42.3 43.2" stroke="${prof.skin[1]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <!-- Sakal & Ağız -->
+            ${renderBeardSVG(prof.beardStyle, prof.hairColor)}
+            ${renderMouth(morale, prof.skin[2])}
+            <!-- Ön Saç -->
+            ${hairParts.front}
+          </g>
+        </svg>
       `;
+      if (AVATAR_SVG_CACHE.size >= AVATAR_CACHE_LIMIT) {
+        const oldestKey = AVATAR_SVG_CACHE.keys().next().value;
+        if (oldestKey) AVATAR_SVG_CACHE.delete(oldestKey);
+      }
+      AVATAR_SVG_CACHE.set(cacheKey, tpl);
+    }
 
-    const specialSVG = prof.special === "mask"
-      ? `<!-- Osimhen Koruyucu Karbon Maske -->
-         <path d="M23 32.5C27 29.5 34 29.5 40 31.5C46 29.5 53 29.5 57 32.5L56 42.5C51 44 45 43.5 42 41.5H38C35 43.5 29 44 24 42.5L23 32.5Z" fill="#141619" fill-opacity="0.92" stroke="#3f3f46" stroke-width="0.9"/>
-         <ellipse cx="32.5" cy="36.5" rx="4.4" ry="3.3" fill="${prof.skin[0]}"/>
-         <ellipse cx="47.5" cy="36.5" rx="4.4" ry="3.3" fill="${prof.skin[0]}"/>`
-      : prof.special === "tattoo_neck"
-        ? `<path d="M35 54Q37 56 36 58" stroke="#1e293b" stroke-opacity="0.45" stroke-width="1.6" fill="none"/>`
-        : "";
-
-    return `
-      <svg width="${size}" height="${size}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-          <radialGradient id="bg_${clipId}" cx="50%" cy="30%" r="70%">
-            <stop offset="0%" stop-color="#1e2d42"/>
-            <stop offset="100%" stop-color="#0b121c"/>
-          </radialGradient>
-          <clipPath id="${clipId}">
-            <circle cx="40" cy="40" r="37"/>
-          </clipPath>
-        </defs>
-        <circle cx="40" cy="40" r="38" fill="url(#bg_${clipId})" stroke="rgba(255,255,255,0.16)" stroke-width="1.8"/>
-        <g clip-path="url(#${clipId})">
-          ${hairParts.back}
-          ${outfit}
-          <!-- Boyun ve Çene Gölgesi -->
-          <rect x="33.5" y="50" width="13" height="11" rx="4.5" fill="${prof.skin[1]}"/>
-          ${prof.special === "tattoo_neck" ? specialSVG : ""}
-          <!-- Kulaklar -->
-          <ellipse cx="21" cy="39" rx="3.8" ry="4.8" fill="${prof.skin[1]}"/>
-          <ellipse cx="59" cy="39" rx="3.8" ry="4.8" fill="${prof.skin[1]}"/>
-          <!-- Yüz / Kafa Anatomisi -->
-          <path d="M22 33C22 21.5 29.5 16.5 40 16.5C50.5 16.5 58 21.5 58 33V40C58 50.5 50.5 57.5 40 57.5C29.5 57.5 22 50.5 22 40V33Z" fill="${prof.skin[0]}"/>
-          <!-- Elmacık & Alın Işığı -->
-          <ellipse cx="40" cy="25" rx="10" ry="4" fill="#ffffff" fill-opacity="0.09"/>
-          <ellipse cx="28.5" cy="42.5" rx="3.5" ry="2" fill="#e11d48" fill-opacity="0.11"/>
-          <ellipse cx="51.5" cy="42.5" rx="3.5" ry="2" fill="#e11d48" fill-opacity="0.11"/>
-          ${prof.special === "mask" ? specialSVG : ""}
-          <!-- Gözler -->
-          <ellipse cx="32.8" cy="36.5" rx="3.3" ry="3.1" fill="#ffffff"/>
-          <ellipse cx="47.2" cy="36.5" rx="3.3" ry="3.1" fill="#ffffff"/>
-          <circle cx="33.2" cy="36.7" r="1.85" fill="#111827"/>
-          <circle cx="47.6" cy="36.7" r="1.85" fill="#111827"/>
-          <circle cx="33.9" cy="35.9" r="0.7" fill="#ffffff"/>
-          <circle cx="48.3" cy="35.9" r="0.7" fill="#ffffff"/>
-          <!-- Kaşlar -->
-          <path d="M28 ${31.5 + browTilt}Q32.8 29.3 37 ${31.4 - browTilt}" stroke="${browColor}" stroke-width="2.3" stroke-linecap="round"/>
-          <path d="M43 ${31.4 - browTilt}Q47.2 29.3 52 ${31.5 + browTilt}" stroke="${browColor}" stroke-width="2.3" stroke-linecap="round"/>
-          <!-- Burun -->
-          <path d="M40 36.2V42.4L42.3 43.2" stroke="${prof.skin[1]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          <!-- Sakal & Ağız -->
-          ${renderBeardSVG(prof.beardStyle, prof.hairColor)}
-          ${renderMouth(morale, prof.skin[2])}
-          <!-- Ön Saç -->
-          ${hairParts.front}
-        </g>
-      </svg>
-    `;
+    return tpl.replace(/__AVCID__/g, clipId);
   }
 
   /* Kulüp Genel Sekreteri Yağız Arda Mazlum Sabit Portresi */
