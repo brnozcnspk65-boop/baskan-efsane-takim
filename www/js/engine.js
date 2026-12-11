@@ -322,7 +322,9 @@ window.GameEngine = (function () {
       listedWeeks: 0,
       goals: 0,
       assists: 0,
-      apps: 0
+      apps: 0,
+      seasonsAtClub: 1,
+      jerseyNumber: null
     };
   }
 
@@ -602,6 +604,7 @@ window.GameEngine = (function () {
     const prestigeMult = clamp(getClubPrestige(state) / 68, 0.55, 1.95);
     const skillMult = 1 + getChairmanSkillBonus(state, "revBoost");
     const hypeMult = (state.merchBoostWeeks || 0) > 0 ? 1.28 : 1.0;
+    const legendsMult = 1 + getClubLegendsMerchBonus(state);
     return Math.round(
       (userClub.capacity * 1.45 + state.trust.fans * 190) *
       tierFactor *
@@ -609,7 +612,8 @@ window.GameEngine = (function () {
       (1 + ((stUpg.plaza || 1) - 1) * 0.22) *
       (appSp?.merchMult || 1.0) *
       skillMult *
-      hypeMult
+      hypeMult *
+      legendsMult
     );
   }
 
@@ -1619,6 +1623,7 @@ window.GameEngine = (function () {
         if (idx !== -1) {
           const swappedOut = state.squad.splice(idx, 1)[0];
           state.lineupIds = (state.lineupIds || []).filter((id) => id !== swappedOut.id);
+          evaluateClubLegendCandidate(state, swappedOut, "swap");
           recordTransferDeal(state, {
             playerName: swappedOut.name,
             pos: swappedOut.pos,
@@ -1667,10 +1672,13 @@ window.GameEngine = (function () {
         isScoutedGem: false,
         transferListed: false,
         stamina: 96,
-        morale: squadRole === "icon" ? 95 : squadRole === "starter" ? 90 : 85
+        morale: squadRole === "icon" ? 95 : squadRole === "starter" ? 90 : 85,
+        seasonsAtClub: 1,
+        jerseyNumber: null
       };
 
       state.squad.push(signed);
+      assignMissingPlayerLegendFields(state);
       state.transferPool = state.transferPool.filter((x) => x.id !== p.id);
       state.shortlistIds = (state.shortlistIds || []).filter((id) => id !== p.id);
       autoPickLineup(state);
@@ -1978,6 +1986,7 @@ window.GameEngine = (function () {
     if (state.cash < severance) return { ok: false, msg: `Fesih tazminatı için ${formatEuro(severance)} gerekli!` };
 
     state.cash -= severance;
+    evaluateClubLegendCandidate(state, p, "released");
     state.squad = state.squad.filter((x) => x.id !== playerId);
     state.incomingOffers = (state.incomingOffers || []).filter((o) => o.playerId !== playerId);
     ensureValidLineup(state);
@@ -2151,6 +2160,7 @@ window.GameEngine = (function () {
       });
     }
 
+    evaluateClubLegendCandidate(state, p, "sold");
     state.squad = state.squad.filter((x) => x.id !== p.id);
     // Satılan oyuncu havuza yeni kulübüyle dönsün
     state.transferPool.unshift(createPlayerObj({
@@ -4161,7 +4171,228 @@ window.GameEngine = (function () {
     if (typeof state.managerBriefingDoneDay !== "number") state.managerBriefingDoneDay = -1;
     if (!("lastManagerBriefingChoice" in state)) state.lastManagerBriefingChoice = null;
 
+    /* v17 (EVO-007) Kulüp Efsaneleri & Forma Numarası Emekliliği (Hall of Fame) */
+    if (!Array.isArray(state.clubLegends)) state.clubLegends = [];
+    if (!Array.isArray(state.clubLegendCandidates)) state.clubLegendCandidates = [];
+    if (!Array.isArray(state.retiredJerseys)) state.retiredJerseys = [];
+    assignMissingPlayerLegendFields(state);
+
     return state;
+  }
+
+  /* ========================================================================
+     EVO-007: KULÜP EFSANELERİ & FORMA NUMARASI EMEKLİLİĞİ (HALL OF FAME)
+     ======================================================================== */
+  const CLUB_LEGEND_BONUS_PER_PLAYER = 0.015; // Her efsane +%1.5 marka/forma satış bonusu
+  const CLUB_LEGEND_BONUS_CAP = 0.09;         // Üst sınır +%9.0 (6 efsane)
+  const POS_JERSEY_PREFS = {
+    KL: [1, 12, 23, 31, 13, 34, 99],
+    DF: [4, 3, 2, 5, 15, 16, 22, 24, 26, 33, 42],
+    OS: [10, 8, 6, 14, 18, 20, 21, 25, 28, 30, 35, 88],
+    FV: [9, 7, 11, 17, 19, 27, 29, 77, 45, 70]
+  };
+
+  function pickAvailableJerseyNumber(state, player, usedSet) {
+    const retired = new Set((state?.retiredJerseys || []).map((n) => Number(n)));
+    const taken = new Set([...(usedSet || [])].map((n) => Number(n)));
+    const prefs = POS_JERSEY_PREFS[player?.pos] || POS_JERSEY_PREFS.OS;
+    for (const num of prefs) {
+      if (!retired.has(num) && !taken.has(num)) return num;
+    }
+    for (let n = 1; n <= 99; n++) {
+      if (!retired.has(n) && !taken.has(n)) return n;
+    }
+    return 99;
+  }
+
+  function assignMissingPlayerLegendFields(state) {
+    if (!state || !Array.isArray(state.squad)) return;
+    const retired = new Set((state.retiredJerseys || []).map((n) => Number(n)));
+    const used = new Set();
+    state.squad.forEach((p) => {
+      if (!p) return;
+      if (typeof p.seasonsAtClub !== "number" || !Number.isFinite(p.seasonsAtClub) || p.seasonsAtClub < 1) {
+        p.seasonsAtClub = 1;
+      }
+      const curNum = Number(p.jerseyNumber);
+      if (Number.isInteger(curNum) && curNum >= 1 && curNum <= 99 && !retired.has(curNum) && !used.has(curNum)) {
+        p.jerseyNumber = curNum;
+        used.add(curNum);
+      } else {
+        p.jerseyNumber = null;
+      }
+    });
+    state.squad.forEach((p) => {
+      if (!p || p.jerseyNumber != null) return;
+      const chosen = pickAvailableJerseyNumber(state, p, used);
+      p.jerseyNumber = chosen;
+      used.add(chosen);
+    });
+  }
+
+  function getClubLegendsMerchBonus(state) {
+    const count = Array.isArray(state?.clubLegends) ? state.clubLegends.length : 0;
+    const bonus = Math.min(CLUB_LEGEND_BONUS_CAP, Math.max(0, count) * CLUB_LEGEND_BONUS_PER_PLAYER);
+    return Number.isFinite(bonus) ? Math.round(bonus * 10000) / 10000 : 0;
+  }
+
+  function getPlayerCareerSummaryAtClub(state, player) {
+    const hist = state?.clubHistory?.legends?.[player?.name] || {};
+    const seasonsAtClub = Math.max(1, Math.round(Number(player?.seasonsAtClub) || 1));
+    const goals = Math.max(Number(hist.goals) || 0, Number(player?.goals) || 0);
+    const assists = Math.max(Number(hist.assists) || 0, Number(player?.assists) || 0);
+    const apps = Math.max(Number(hist.apps) || 0, Number(player?.apps) || 0);
+    const trophies = Array.isArray(state?.trophies) ? state.trophies.length : 0;
+    return { seasonsAtClub, goals, assists, apps, trophies };
+  }
+
+  function isEligibleClubLegend(state, player) {
+    if (!player || player.isLoanedIn) {
+      return { eligible: false, reason: "", summary: getPlayerCareerSummaryAtClub(state, player) };
+    }
+    const summary = getPlayerCareerSummaryAtClub(state, player);
+    const reasons = [];
+    if (summary.seasonsAtClub >= 3) reasons.push(`${summary.seasonsAtClub} sezon kulüp sadakati`);
+    if (summary.goals >= 50) reasons.push(`${summary.goals} golle tarih yazdı`);
+    if ((summary.trophies >= 2 && summary.seasonsAtClub >= 2) || (summary.trophies >= 1 && (player.ovr || 0) >= 82 && summary.seasonsAtClub >= 2)) {
+      reasons.push(`${summary.trophies} büyük kupa katkısı`);
+    }
+    return {
+      eligible: reasons.length > 0,
+      reason: reasons.join(" • "),
+      summary
+    };
+  }
+
+  function evaluateClubLegendCandidate(state, player, departureType = "left") {
+    ensureV12Fields(state);
+    if (!player) return { added: false, candidate: null };
+    const check = isEligibleClubLegend(state, player);
+    if (!check.eligible) return { added: false, candidate: null };
+
+    const normName = String(player.name || "").trim().toLowerCase();
+    const alreadyLegend = state.clubLegends.some((lg) => lg.playerId === player.id || String(lg.name || "").trim().toLowerCase() === normName);
+    const alreadyCandidate = state.clubLegendCandidates.some((c) => c.playerId === player.id || String(c.name || "").trim().toLowerCase() === normName);
+    if (alreadyLegend || alreadyCandidate) return { added: false, candidate: null };
+
+    const jerseyNumber = Number.isInteger(Number(player.jerseyNumber)) && Number(player.jerseyNumber) >= 1 && Number(player.jerseyNumber) <= 99
+      ? Number(player.jerseyNumber)
+      : pickAvailableJerseyNumber(state, player, new Set());
+
+    const depLabels = {
+      retired: "Emeklilik",
+      sold: "Transfer Ayrılığı",
+      swap: "Takas Ayrılığı",
+      released: "Veda"
+    };
+
+    const candidate = {
+      id: "legcand_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+      playerId: player.id,
+      name: player.name,
+      pos: player.pos || "OS",
+      age: player.age || 32,
+      ovr: player.ovr || 76,
+      jerseyNumber,
+      seasonsAtClub: check.summary.seasonsAtClub,
+      goals: check.summary.goals,
+      assists: check.summary.assists,
+      apps: check.summary.apps,
+      trophies: check.summary.trophies,
+      departureType,
+      departureLabel: depLabels[departureType] || "Veda",
+      reason: check.reason,
+      year: state.year || 2026,
+      season: state.season || 1
+    };
+
+    state.clubLegendCandidates.unshift(candidate);
+    state.clubLegendCandidates = state.clubLegendCandidates.slice(0, 8);
+    state.inbox = state.inbox || [];
+    state.inbox.unshift({
+      id: "inb_leg_" + candidate.id,
+      week: state.week || 1,
+      unread: true,
+      kind: "news",
+      title: `🏛️ Kulüp Efsanesi Adayı: ${candidate.name} (#${candidate.jerseyNumber})`,
+      body: `${candidate.name} (${candidate.departureLabel} — ${candidate.reason}) Onur Listesi'ne alınmaya ve #${candidate.jerseyNumber} numaralı formasının emekli edilmesine hak kazandı! Kadro → Kadro ekranındaki Efsaneler kartından tek tıkla onaylayabilirsiniz.`
+    });
+    return { added: true, candidate };
+  }
+
+  function inductClubLegend(state, candidateId, retireJersey = true) {
+    ensureV12Fields(state);
+    const idx = state.clubLegendCandidates.findIndex((c) => c.id === candidateId || c.playerId === candidateId);
+    if (idx === -1) return { ok: false, msg: "Kulüp efsanesi adayı bulunamadı." };
+
+    const cand = state.clubLegendCandidates.splice(idx, 1)[0];
+    const normName = String(cand.name || "").trim().toLowerCase();
+    if (state.clubLegends.some((lg) => lg.playerId === cand.playerId || String(lg.name || "").trim().toLowerCase() === normName)) {
+      saveGame(state);
+      return { ok: false, msg: `${cand.name} zaten Kulüp Efsaneleri listesinde.` };
+    }
+
+    const wantRetire = Boolean(retireJersey) && Number.isInteger(Number(cand.jerseyNumber)) && Number(cand.jerseyNumber) >= 1 && Number(cand.jerseyNumber) <= 99;
+    const jerseyNumber = Number(cand.jerseyNumber) || null;
+    if (wantRetire && jerseyNumber && !state.retiredJerseys.includes(jerseyNumber)) {
+      state.retiredJerseys.push(jerseyNumber);
+      state.retiredJerseys.sort((a, b) => a - b);
+      // Aynı numarayı giyen mevcut oyuncu varsa yeni numaraya geçir
+      assignMissingPlayerLegendFields(state);
+    }
+
+    const legend = {
+      id: "leg_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+      playerId: cand.playerId,
+      name: cand.name,
+      pos: cand.pos,
+      age: cand.age,
+      ovr: cand.ovr,
+      jerseyNumber,
+      jerseyRetired: wantRetire,
+      seasonsAtClub: cand.seasonsAtClub,
+      goals: cand.goals,
+      assists: cand.assists,
+      apps: cand.apps,
+      trophies: cand.trophies,
+      reason: cand.reason,
+      inductedYear: state.year || 2026,
+      inductedSeason: state.season || 1
+    };
+
+    state.clubLegends.unshift(legend);
+    state.trust.fans = clamp((state.trust?.fans || 70) + 3, 5, 100);
+    const bonusPct = Number((getClubLegendsMerchBonus(state) * 100).toFixed(1));
+    const clubName = state.clubs?.[state.userClubId]?.name || "Kulübümüz";
+
+    pushSocialPost(state, {
+      handle: "@EfsaneTribun",
+      author: `${clubName} Taraftarları`,
+      tag: "ONUR LİSTESİ",
+      tone: "good",
+      text: wantRetire && jerseyNumber
+        ? `🏛️ UNUTULMAYACAKSIN ${cand.name.toUpperCase()}! #${jerseyNumber} numaralı forma stadyum tavanına asıldı! Başkan ${state.chairmanName} tarihimize sahip çıktı! 👏💛`
+        : `🏛️ ${cand.name} resmen ${clubName} Onur Listesi'ne adını yazdırdı! Tribünlerden ayakta alkış! 👏`
+    });
+
+    saveGame(state);
+    return {
+      ok: true,
+      legend,
+      bonusPct,
+      msg: wantRetire && jerseyNumber
+        ? `🏛️ ${cand.name} Kulüp Efsaneleri'ne eklendi ve #${jerseyNumber} numaralı forma emekli edildi! Aktif marka/forma bonusu: +%${bonusPct}`
+        : `🏛️ ${cand.name} Kulüp Efsaneleri'ne eklendi! Aktif marka/forma bonusu: +%${bonusPct}`
+    };
+  }
+
+  function dismissLegendCandidate(state, candidateId) {
+    ensureV12Fields(state);
+    const idx = state.clubLegendCandidates.findIndex((c) => c.id === candidateId || c.playerId === candidateId);
+    if (idx === -1) return { ok: false, msg: "Aday bulunamadı." };
+    const [removed] = state.clubLegendCandidates.splice(idx, 1);
+    saveGame(state);
+    return { ok: true, msg: `${removed.name} için Onur Listesi adaylığı kapatıldı.` };
   }
 
   /* ========================================================================
@@ -7676,14 +7907,35 @@ window.GameEngine = (function () {
     state.loanedOutPlayers = [];
 
     const trainBonus = ((state.stadiumUpgrades?.academyPitch || 1) >= 3 ? 1 : 0) + youthSkillBonus;
+    const retiredSquadNames = [];
+    const remainingSquad = [];
     state.squad.forEach((p) => {
+      p.seasonsAtClub = (Number(p.seasonsAtClub) || 1) + 1;
+      const shouldRetire = (p.age >= 37 || (p.age >= 35 && Math.random() < 0.42)) && (state.squad.length - retiredSquadNames.length > 16);
+      if (shouldRetire) {
+        retiredSquadNames.push(p.name);
+        evaluateClubLegendCandidate(state, p, "retired");
+        return;
+      }
       p.age += 1; p.goals = 0; p.assists = 0; p.apps = 0; p.perfBonusPaid = false;
       p.yellowCards = 0; p.suspendedMatches = 0; p.injuryWeeks = 0; p.stamina = 100;
       if (p.age <= 23 && p.ovr < p.pot) p.ovr = clamp(p.ovr + randInt(1, 1 + trainBonus), 46, p.pot);
       else if (p.age >= 33) p.ovr = clamp(p.ovr - 1, 46, 90);
       p.contractYears = Math.max(1, p.contractYears - 1);
       p.value = calcMarketValue(p.ovr, p.age, p.pot);
+      remainingSquad.push(p);
     });
+    state.squad = remainingSquad;
+    if (retiredSquadNames.length > 0) {
+      state.inbox.unshift({
+        id: "squad_retire_" + state.season,
+        week: state.week,
+        unread: true,
+        kind: "news",
+        title: `👟 Kramponlarını Asanlar: ${retiredSquadNames.join(", ")}`,
+        body: `Kulübümüzde görev yapan ${retiredSquadNames.join(", ")} sezon sonunda aktif futbolculuk kariyerini noktaladı.`
+      });
+    }
 
     const newDiv = getUserDivision(state);
     const youthHeadOvr = state.staff?.youthHead?.ovr || 60;
@@ -8017,6 +8269,12 @@ window.GameEngine = (function () {
     getAdaptiveOpponentPlan,
     recordMatchAdaptation,
     runAutoBalanceAudit,
+    calcWeeklyMerchIncome,
+    getClubLegendsMerchBonus,
+    isEligibleClubLegend,
+    evaluateClubLegendCandidate,
+    inductClubLegend,
+    dismissLegendCandidate,
     buildTransferUniverse,
     generateManagerCandidates,
     saveGame,

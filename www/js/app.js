@@ -1945,6 +1945,76 @@
   }
 
   /* ========================================================================
+     EVO-007: KULÜP EFSANELERİ & FORMA NUMARASI EMEKLİLİĞİ KARTI (HALL OF FAME)
+     ======================================================================== */
+  function renderClubLegendsCard(st) {
+    E.ensureV12Fields(st);
+    const legends = st.clubLegends || [];
+    const candidates = st.clubLegendCandidates || [];
+    const retired = st.retiredJerseys || [];
+    const bonusPct = (E.getClubLegendsMerchBonus(st) * 100).toFixed(1);
+    return `
+      <section id="club-legends-card" class="surface-card tabular" style="margin-top:8px; border-color:${candidates.length ? "rgba(250,204,21,0.55)" : "var(--border-hairline)"};">
+        <div class="card-header">
+          <h2 class="card-title">🏛️ Kulüp Efsaneleri (Hall of Fame)</h2>
+          <span class="badge-chip ${legends.length ? "chip-gold" : "chip-blue"}">+%${bonusPct} Forma Geliri</span>
+        </div>
+        ${retired.length ? `
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-bottom:8px;">
+            <span style="font-size:10.5px; color:var(--text-secondary); font-weight:700;">Emekli Formalar:</span>
+            ${retired.map((num) => `<span class="badge-chip chip-gold" style="font-size:10.5px; padding:1px 7px;">#${num}</span>`).join("")}
+          </div>
+        ` : ""}
+        ${candidates.length ? `
+          <div class="list-stack" style="gap:7px; margin-bottom:${legends.length ? "9px" : "0"};">
+            ${candidates.map((c) => `
+              <div style="padding:9px 10px; border-radius:9px; background:rgba(250,204,21,0.10); border:1px solid rgba(250,204,21,0.38);">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                  <div style="font-weight:800; font-size:12.5px; color:#fef08a;">
+                    ⭐ ${c.name} <span style="color:var(--gold);">#${c.jerseyNumber}</span>
+                  </div>
+                  <span class="badge-chip chip-gold" style="font-size:10px;">${c.departureLabel || "Veda"}</span>
+                </div>
+                <div style="font-size:11px; color:#e2e8f0; margin-bottom:7px;">
+                  ${c.seasonsAtClub} Sezon • ${c.goals} Gol • ${c.apps} Maç — <strong>${c.reason}</strong>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr auto auto; gap:5px;">
+                  <button type="button" class="btn btn-gold btn-sm" data-induct-legend="${c.id}" data-retire-jersey="1" style="font-size:10.5px;">🏛️ Efsane Yap & #${c.jerseyNumber} Emekli Et</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-induct-legend="${c.id}" data-retire-jersey="0" style="font-size:10.5px;">Onur Listesi</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-dismiss-legend="${c.id}" style="font-size:10.5px;">Geç</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+        ${legends.length ? `
+          <div class="list-stack" style="gap:5px;">
+            ${legends.map((lg) => `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; border-radius:8px; background:var(--bg-elevated); border:1px solid rgba(250,204,21,0.22);">
+                <div style="min-width:0;">
+                  <div style="font-weight:800; font-size:12.5px; color:#fff;">
+                    <span class="pos-tag pos-${lg.pos}" style="margin-right:4px;">${lg.pos}</span>${lg.name}
+                  </div>
+                  <div style="font-size:10.5px; color:var(--text-secondary); margin-top:2px;">
+                    ${lg.seasonsAtClub} Sezon • ${lg.goals} Gol • ${lg.inductedYear} Onur Listesi
+                  </div>
+                </div>
+                <span class="badge-chip chip-gold" style="font-size:10.5px; white-space:nowrap;">
+                  ${lg.jerseyRetired && lg.jerseyNumber ? `#${lg.jerseyNumber} EMEKLİ` : "⭐ EFSANE"}
+                </span>
+              </div>
+            `).join("")}
+          </div>
+        ` : (candidates.length ? "" : `
+          <p style="margin:0; font-size:11.5px; color:var(--text-secondary); line-height:1.4;">
+            Kulüpte 3+ sezon geçiren, 50+ gol atan veya büyük kupa kazandıran oyuncular emekli olurken ya da ayrılırken Onur Listesi adayı olur. Her efsane kalıcı <strong>+%1.5</strong> (üst sınır <strong>+%9</strong>) forma ve marka geliri sağlar.
+          </p>
+        `)}
+      </section>
+    `;
+  }
+
+  /* ========================================================================
      SEKME 2: İLK 11 SAHASI, KADRO, U19 AKADEMİ VE 5'Lİ UZMAN EKİP
      ======================================================================== */
   function buildSquadTab(userClub) {
@@ -2163,12 +2233,14 @@
     }
 
     if (subTab.squad === "list") {
+      E.ensureV12Fields(state);
       const starterSet = new Set(state.lineupIds);
       const sortedSquad = [...state.squad].sort((a, b) => b.ovr - a.ovr);
       const totalTmVal = E.getSquadMarketValue(state.squad);
       const avgAge = (state.squad.reduce((s, p) => s + (p.age || 24), 0) / Math.max(1, state.squad.length)).toFixed(1);
       const loanedOut = state.loanedOutPlayers || [];
       const ego = state.egoConflict;
+      const legendsCardHTML = renderClubLegendsCard(state);
       return `
         ${tabs}
         <div class="tm-value-strip tabular">
@@ -2178,6 +2250,7 @@
           </div>
           <div class="display-font" style="font-size:22px; font-weight:900; color:#ffffff;">${E.formatEuro(totalTmVal)}</div>
         </div>
+        ${(state.clubLegendCandidates || []).length > 0 ? legendsCardHTML : ""}
         ${ego ? `
           <section class="ego-crisis-card">
             <div style="font-size:11.5px; font-weight:800; color:var(--gold); margin-bottom:4px;">⚡ YILDIZ EGOSU KRİZİ: ${ego.playerName}</div>
@@ -2198,7 +2271,7 @@
                   ${Art.renderPlayerAvatar(p, userClub, 44)}
                   <div style="min-width:0;">
                     <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                      <span class="pos-tag pos-${p.pos}" style="margin-right:4px;">${p.pos}</span>${p.name}
+                      <span class="pos-tag pos-${p.pos}" style="margin-right:4px;">${p.pos}</span>${p.jerseyNumber ? `<span style="font-size:10.5px; color:var(--gold); font-weight:800; margin-right:4px;">#${p.jerseyNumber}</span>` : ""}${p.name}
                       ${starterSet.has(p.id) ? `<span class="badge-chip chip-green" style="padding:1px 5px; font-size:10px;">11</span>` : ""}
                       ${p.isLoanedIn ? `<span class="badge-chip chip-blue" style="padding:1px 5px; font-size:9.5px;">${p.mandatoryBuy ? "ZORUNLU KİR." : "KİRALIK"}</span>` : ""}
                       ${renderFitnessTag(p)}
@@ -2226,6 +2299,7 @@
             </div>
           </section>
         ` : ""}
+        ${(state.clubLegendCandidates || []).length === 0 ? legendsCardHTML : ""}
       `;
     }
 
@@ -3256,6 +3330,8 @@
             </div>
           </div>
         </section>
+
+        ${renderClubLegendsCard(state)}
 
         <section class="surface-card tabular">
           <div class="card-header">
@@ -5470,6 +5546,26 @@
       rootEl.querySelectorAll("[data-sub-lg]").forEach((b) => { b.onclick = () => { subTab.league = b.dataset.subLg; renderApp(); }; });
       rootEl.querySelectorAll("[data-div-idx]").forEach((b) => { b.onclick = () => { selectedDivIdx = Number(b.dataset.divIdx); renderApp(); }; });
     }
+
+    rootEl.querySelectorAll("[data-induct-legend]").forEach((btn) => {
+      btn.onclick = () => {
+        resetDaySpamGuard();
+        const res = E.inductClubLegend(state, btn.dataset.inductLegend, btn.dataset.retireJersey !== "0");
+        if (res.ok) SFX?.playTrophyFanfare?.();
+        else SFX?.playClick?.();
+        if (res.msg) showToast(res.msg);
+        renderApp();
+      };
+    });
+    rootEl.querySelectorAll("[data-dismiss-legend]").forEach((btn) => {
+      btn.onclick = () => {
+        resetDaySpamGuard();
+        SFX?.playClick?.();
+        const res = E.dismissLegendCandidate(state, btn.dataset.dismissLegend);
+        if (res.msg) showToast(res.msg);
+        renderApp();
+      };
+    });
   }
 
   if (state) {

@@ -614,12 +614,32 @@ def run():
         brief_txt = page.text_content("#mgr-rivalry-briefing") or ""
         assert "Hocaya Tam Destek verildi" in brief_txt, f"EVO-005 support response missing: {brief_txt}"
         assert page.locator("#btn-play-3d").is_enabled(), "#btn-play-3d must remain enabled after briefing"
-        print("QA 12/12 PASS: EVO-005 Derbi Hoca Rekabeti Brifingi (Hocaya Tam Destek & engelsiz maç çıkışı) doğrulandı.")
+        print("QA 12/13 PASS: EVO-005 Derbi Hoca Rekabeti Brifingi (Hocaya Tam Destek & engelsiz maç çıkışı) doğrulandı.")
+
+        # CHECK 13: EVO-007 Club Legends & Jersey Retirement (Hall of Fame)
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.pendingEvent = null;
+            s.incomingOffers = [];
+            const hero = { ...s.squad[0], id: 'qa_legend_hero', name: 'Lefter Efsane', pos: 'FV', age: 36, ovr: 84, seasonsAtClub: 4, jerseyNumber: 10, goals: 58 };
+            window.GameEngine.evaluateClubLegendCandidate(s, hero, 'retired');
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-nav="squad"]', timeout=15000)
+        page.click('[data-nav="squad"]')
+        page.click('[data-sub-squad="list"]')
+        page.wait_for_selector("#club-legends-card", timeout=10000)
+        page.click('[data-induct-legend][data-retire-jersey="1"]')
+        page.wait_for_timeout(180)
+        leg_txt = page.text_content("#club-legends-card") or ""
+        assert "Lefter Efsane" in leg_txt and "#10 EMEKLİ" in leg_txt and "+%1.5 Forma Geliri" in leg_txt and "NaN" not in leg_txt, f"EVO-007 UI card mismatch: {leg_txt}"
+        print("QA 13/13 PASS: EVO-007 Kulüp Efsaneleri & Forma Numarası Emekliliği (+%1.5 bonus & #10 EMEKLİ) doğrulandı.")
 
         browser.close()
 
     assert len(errors) == 0, f"Runtime errors detected: {errors}"
-    print("\n✅ ALL 12/12 UNIFIED PLAYWRIGHT QA GATE CHECKS (v16) PASSED WITH ZERO ERRORS!")
+    print("\n✅ ALL 13/13 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ Ajan her döngüde ilk işaretlenmemiş (`- [ ]`) görevi alır, geliştirir, `n
 
 > **Sonsuz Evrim Kuralı:** Aşağıdaki görevlerin tamamı `- [x]` olduğunda, `scripts/auto-evolve.mjs` ve Google Antigravity (`baskan-auto-evolve` becerisi) mevcut kod tabanını + `EVOLUTION_LOG.md` geçmişini analiz ederek otomatik olarak yeni bir `EVO-XXX` dalgası (5 yeni görev) planlar ve bu dosyanın sonuna ekler.
 
-- [ ] **EVO-007: Kulüp Efsaneleri & Forma Numarası Emekliliği (Hall of Fame)**
+- [x] **EVO-007: Kulüp Efsaneleri & Forma Numarası Emekliliği (Hall of Fame)**
   - **Hedef Dosyalar:** `www/js/engine.js`, `www/js/app.js`, `scripts/test-balance.mjs`, `tests/verify_all.py`
   - **Kapsam:** Kulüpte en az 3 sezon geçiren veya 50+ gol / büyük kupa katkısı olan oyuncular emekli olduğunda veya ayrılırken "Kulüp Efsanesi" adayı olsun; başkan tek tıkla efsaneyi Onur Listesi'ne (Hall of Fame) ekleyip forma numarasını emekli edebilsin. Her kulüp efsanesi kalıcı `%1.5` (üst sınır `%9`) marka/forma satış bonusu sağlasın ve Kadro/Kulüp ekranında kompakt bir "Efsaneler" kartında görünsün.
   - **Kabul Kriterleri:** Mevcut kayıtlarla (`localStorage`) geriye dönük uyumlu (`state.clubLegends` yoksa otomatik başlatılır), sıfır `NaN`, profesyonel Türkçe metinler, `npm test` hatasız geçer.

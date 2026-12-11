@@ -401,7 +401,53 @@ function main() {
   assertFiniteNumbers(st5, "Post-EVO005");
   console.log("BALANCE-9 PASS: EVO-005 Teknik Direktör Basın Brifingi (5 ekol, destek/sakin, kilitsiz akış) doğrulandı.");
 
-  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION & V16 EVO-001..005 TESTS PASSED!");
+  // 10. EVO-007: Kulüp Efsaneleri & Forma Numarası Emekliliği (Hall of Fame)
+  const st7 = E.buildNewGameState({ countryId: "TR", clubId: "TR_1_0", chairmanName: "Şevder Yiğit" });
+  delete st7.clubLegends;
+  delete st7.clubLegendCandidates;
+  delete st7.retiredJerseys;
+  E.ensureV12Fields(st7);
+  assert.ok(Array.isArray(st7.clubLegends) && Array.isArray(st7.clubLegendCandidates) && Array.isArray(st7.retiredJerseys), "Eski kayıtlarda EVO-007 alanları otomatik başlatılmalı");
+  assert.ok(st7.squad.every((p) => Number.isInteger(p.jerseyNumber) && p.jerseyNumber >= 1 && p.jerseyNumber <= 99), "Her oyuncuya geçerli forma numarası atanmalı");
+
+  const rookie = st7.squad[0];
+  rookie.seasonsAtClub = 1;
+  rookie.goals = 3;
+  st7.trophies = [];
+  assert.equal(E.isEligibleClubLegend(st7, rookie).eligible, false, "1 sezon/3 gol/0 kupa oyuncu efsane adayı olmamalı");
+
+  const loyalHero = { ...st7.squad[1], id: "leg_loyal_1", name: "Hakan Efsane", pos: "OS", age: 35, ovr: 82, seasonsAtClub: 4, jerseyNumber: 10, goals: 12 };
+  assert.equal(E.isEligibleClubLegend(st7, loyalHero).eligible, true, "3+ sezon sadakat efsane adayı olmalı");
+
+  const goalMachine = { ...st7.squad[2], id: "leg_goals_1", name: "Metin Golmakinesi", pos: "FV", age: 31, ovr: 84, seasonsAtClub: 1, jerseyNumber: 9, goals: 54 };
+  assert.equal(E.isEligibleClubLegend(st7, goalMachine).eligible, true, "50+ gol atan oyuncu efsane adayı olmalı");
+
+  const appSp7 = (D.apparelSponsors || []).find((s) => s.id === st7.apparelSponsorId) || { merchMult: 1 };
+  const merchBefore = E.calcWeeklyMerchIncome(st7, appSp7);
+  const candRes = E.evaluateClubLegendCandidate(st7, loyalHero, "retired");
+  assert.equal(candRes.added, true, "Uygun efsane adayı listeye eklenmeli");
+  st7.pendingEvent = null;
+  st7.incomingOffers = [];
+  assert.equal(E.getDayAdvanceBlocker(st7).blocked, false, "Efsane adaylığı günü kilitlememeli");
+
+  const indRes = E.inductClubLegend(st7, candRes.candidate.id, true);
+  assert.equal(indRes.ok, true, "Efsane Onur Listesi'ne eklenebilmeli");
+  assert.equal(st7.clubLegends.length, 1, "clubLegends 1 olmalı");
+  assert.ok(st7.retiredJerseys.includes(10), "#10 forma emekli edilmeli");
+  assert.equal(st7.squad.some((p) => p.jerseyNumber === 10), false, "Emekli edilen #10 aktif kadroda kalmamalı");
+  assert.equal(E.getClubLegendsMerchBonus(st7), 0.015, "1 efsane +%1.5 bonus vermeli");
+  const merchAfter = E.calcWeeklyMerchIncome(st7, appSp7);
+  assert.ok(merchAfter > merchBefore, `Forma geliri artmalı (${merchAfter} > ${merchBefore})`);
+
+  // %9 üst sınır kontrolü (8 efsane)
+  for (let i = 0; i < 7; i++) {
+    st7.clubLegends.push({ id: "cap_" + i, name: "Efsane " + i, pos: "OS", jerseyNumber: 20 + i, jerseyRetired: true });
+  }
+  assert.equal(E.getClubLegendsMerchBonus(st7), 0.09, "Efsane forma bonusu %9 üst sınırını aşmamalı");
+  assertFiniteNumbers(st7, "Post-EVO007");
+  console.log("BALANCE-10 PASS: EVO-007 Kulüp Efsaneleri & Forma Emekliliği (geriye dönük uyum, %1.5-%9 bonus tavanı, çakışmasız forma) doğrulandı.");
+
+  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION & V16/V17 EVO-001..007 TESTS PASSED!");
 }
 
 main();
