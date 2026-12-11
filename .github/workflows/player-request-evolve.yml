@@ -24,19 +24,57 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: İzinli Oyuncu veya Sahip Onayı Doğrula
+      - name: İzinli Oyuncu, Özel Başkan Adı İmzası veya Sahip Onayı Doğrula
         id: check
         env:
           EVENT_ACTION: ${{ github.event.action }}
           ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
           ACTOR: ${{ github.actor }}
           REPO_OWNER: ${{ github.repository_owner }}
           ADDED_LABEL: ${{ github.event.label.name }}
           ISSUE_LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
           EXTRA_TRUSTED: ${{ vars.TRUSTED_TESTERS }}
+          TRUSTED_PLAYER_NAMES: ${{ secrets.TRUSTED_PLAYER_NAMES }}
         run: |
           node -e '
             const fs = require("fs");
+            const crypto = require("crypto");
+
+            function normalizeKey(str) {
+              return String(str || "")
+                .normalize("NFKC")
+                .replace(/İ/g, "i")
+                .replace(/I/g, "i")
+                .replace(/ı/g, "i")
+                .toLowerCase()
+                .trim()
+                .replace(/\s+/g, " ");
+            }
+
+            function hasValidChairmanSignature(issueTitle, issueBody, secretNamesRaw) {
+              const raw = String(secretNamesRaw || "").trim();
+              if (!raw) return false;
+              const sigMatch = String(issueBody || "").match(/sig_([0-9a-f]{20})/i);
+              if (!sigMatch) return false;
+              const providedBuf = Buffer.from(sigMatch[1].toLowerCase(), "utf8");
+              const normTitle = normalizeKey(issueTitle);
+              const names = raw.split(/[,;\r\n]+/).map((s) => s.trim()).filter(Boolean);
+              for (const name of names) {
+                const expected = crypto
+                  .createHash("sha256")
+                  .update(`${normalizeKey(name)}::${normTitle}`, "utf8")
+                  .digest("hex")
+                  .slice(0, 20);
+                const expectedBuf = Buffer.from(expected, "utf8");
+                if (providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+                  return true;
+                }
+              }
+              return false;
+            }
+
             let trusted = [];
             try {
               const cfg = JSON.parse(fs.readFileSync(".github/trusted-testers.json", "utf8"));
@@ -63,6 +101,9 @@ jobs:
             } else if (action === "opened" && trustedSet.has(author)) {
               allowed = true;
               reason = "trusted_tester_opened";
+            } else if (action === "opened" && hasValidChairmanSignature(process.env.ISSUE_TITLE, process.env.ISSUE_BODY, process.env.TRUSTED_PLAYER_NAMES)) {
+              allowed = true;
+              reason = "trusted_chairman_signature";
             } else if (action === "labeled" && addedLabel === "otonom-yap" && actor === owner) {
               allowed = true;
               reason = "owner_approved_label";
