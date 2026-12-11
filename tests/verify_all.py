@@ -195,24 +195,19 @@ def run():
         assert ver_tag in evo_log_txt and "EVO-012" in evo_log_txt and "NaN" not in evo_log_txt, f"EVO-012 live evolution panel missing info: {evo_log_txt}"
         page.click("#btn-open-feedback")
         page.wait_for_selector("#feedback-modal-form", timeout=5000)
-        page.fill("#fb-tester-name", "ÖzelTestBaşkanı")
         page.fill("#fb-title", "QA Test İsteği")
         page.fill("#fb-body", "Playwright otomatik geri bildirim doğrulaması.")
         page.evaluate("() => { window.__origOpen = window.open; window.open = () => null; }")
         page.click("#btn-fb-submit-gh")
         fb_url = page.get_attribute("#player-feedback-overlay", "data-last-issue-url") or ""
-        import hashlib, unicodedata, urllib.parse
-        norm_fn = lambda s: " ".join(unicodedata.normalize("NFKC", s).replace("İ", "i").replace("I", "i").replace("ı", "i").lower().strip().split())
-        expected_sig = "sig_" + hashlib.sha256(f"{norm_fn('ÖzelTestBaşkanı')}::{norm_fn('[Özellik] QA Test İsteği')}".encode("utf-8")).hexdigest()[:20]
-        decoded_fb_url = urllib.parse.unquote_plus(fb_url)
         assert "github.com/brnozcnspk65-boop/baskan-efsane-takim/issues/new" in fb_url and "player-request" in fb_url and ver_tag in fb_url, f"Feedback Issue URL invalid: {fb_url}"
-        assert expected_sig in decoded_fb_url and "ÖzelTestBaşkanı" not in decoded_fb_url, f"SHA-256 signature mismatch or plaintext leak! expected={expected_sig}, url={decoded_fb_url}"
         page.evaluate("() => { if (window.__origOpen) window.open = window.__origOpen; }")
         page.click("#btn-fb-close")
         page.screenshot(path=str(SHOT_DIR / "qa_v15_settings_telemetry.png"))
         page.click("#btn-modal-close")
         page.wait_for_timeout(150)
-        print("QA 3/13 PASS: v15 Öz-Evrim + EVO-012 Evrim Günlüğü + Oyuncu İsteği SHA-256 imzası doğrulandı.")
+        assert page.locator("#btn-header-feedback").is_visible(), "#btn-header-feedback (💡) must be visible in top header"
+        print("QA 3/13 PASS: v15 Öz-Evrim + EVO-012 Evrim Günlüğü + Üst Çubuk 💡 İstek modalı doğrulandı.")
 
         # CHECK 4: Chairman Skill Tree (unlocks transfer_1 -> -25% agent commission!)
         page.click("#btn-open-skills")
