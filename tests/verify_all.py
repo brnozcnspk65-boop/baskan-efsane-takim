@@ -1,0 +1,626 @@
+#!/usr/bin/env python3
+"""
+tests/verify_all.py — Başkan: Efsane Takım (v16) Birleşik Playwright QA Kapısı
+dist/baskan_efsane_takim.html üzerinde tüm v13 + v14 + v15 + v16 (EVO-001..EVO-006)
+özelliklerini, 0.7sn × 10 tıklama kilidini, 3D WebGL maç/duran top kamerasını ve
+v15 Öz-Evrim telemetrisini uçtan uca doğrular. Sıfır konsol/sayfa hatası zorunludur.
+"""
+import os
+import shutil
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DIST_HTML = PROJECT_ROOT / "dist" / "baskan_efsane_takim.html"
+SHOT_DIR = Path(os.environ.get("QA_SHOT_DIR", str(PROJECT_ROOT / "tests" / ".qa_shots")))
+SHOT_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def detect_chrome_executable():
+    env_path = os.environ.get("PLAYWRIGHT_CHROME_PATH")
+    if env_path and os.path.exists(env_path):
+        return env_path
+    for candidate in ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"):
+        if os.path.exists(candidate):
+            return candidate
+    for binary in ("google-chrome", "chromium", "chromium-browser"):
+        found = shutil.which(binary)
+        if found:
+            return found
+    return None
+
+
+def dismiss_onboarding(page):
+    btn = page.locator("button:has-text('Rehberi Kapat')")
+    if btn.count() > 0:
+        btn.first.click()
+        page.wait_for_timeout(180)
+
+
+def run():
+    if not DIST_HTML.exists():
+        print(f"HATA: {DIST_HTML} bulunamadı. Önce 'npm run build' çalıştırın.", file=sys.stderr)
+        sys.exit(1)
+
+    html_url = DIST_HTML.as_uri()
+    errors = []
+    launch_kwargs = {
+        "headless": True,
+        "args": [
+            "--no-sandbox",
+            "--disable-gpu-sandbox",
+            "--use-gl=angle",
+            "--use-angle=swiftshader",
+            "--enable-webgl",
+            "--ignore-gpu-blocklist",
+        ],
+    }
+    chrome_exe = detect_chrome_executable()
+    if chrome_exe:
+        launch_kwargs["executable_path"] = chrome_exe
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(**launch_kwargs)
+        context = browser.new_context(viewport={"width": 430, "height": 880}, device_scale_factor=1)
+        page = context.new_page()
+        page.on("pageerror", lambda err: errors.append(f"PAGEERROR: {err}"))
+        page.on("console", lambda msg: errors.append(f"CONSOLE_ERR: {msg.text}") if msg.type == "error" else None)
+
+        # CHECK 1: Title screen (v16 kicker), 10 countries & 4 mandatory chairman presets
+        page.goto(html_url, wait_until="domcontentloaded", timeout=30000)
+        page.wait_for_selector("#btn-start-takeover", timeout=15000)
+        page.evaluate("localStorage.clear()")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-start-takeover", timeout=15000)
+        kicker_txt = page.text_content(".welcome-brand-kicker") or ""
+        assert "v16" in kicker_txt, f"Welcome kicker v16 bekleniyordu: {kicker_txt}"
+        page.click("#btn-start-takeover")
+        page.wait_for_selector(".country-grid-10", timeout=15000)
+
+        setup_check = page.evaluate("""() => {
+            const countries = document.querySelectorAll('[data-country]').length;
+            const txt = document.body.textContent;
+            return {
+                countries,
+                hasAllChairmen: ['Şevder Yiğit', 'Mehmet Birhat Karakuş', 'Ömer Baran Çiftçi', 'Yusuf Umar'].every(n => txt.includes(n))
+            };
+        }""")
+        assert setup_check["countries"] == 10 and setup_check["hasAllChairmen"], f"Setup check failed: {setup_check}"
+        print("QA 1/12 PASS: v16 açılış ekranı, 10 futbol ülkesi & 4 zorunlu başkan ismi doğrulandı.")
+
+        # Launch career (TR - Galatasaray - Şevder Yiğit)
+        page.click('[data-country="TR"]')
+        page.wait_for_timeout(150)
+        page.click('button:has-text("Şevder Yiğit")')
+        page.click('#btn-launch-career')
+        page.wait_for_selector("#btn-single-next-day", timeout=15000)
+        dismiss_onboarding(page)
+
+        # CHECK 2: Slim header, Yağız Arda Mazlum, Legacy quick bar & REAL 0.7s × 10 rapid-click cooldown lock
+        home_info = page.evaluate("""() => {
+            const hdr = document.querySelector('.top-bar-slim');
+            const s = window.GameEngine.loadGame();
+            return {
+                hdrH: hdr ? Math.round(hdr.getBoundingClientRect().height) : -1,
+                hasSkillsBtn: !!document.getElementById('btn-open-skills'),
+                hasMuseumBtn: !!document.getElementById('btn-open-museum'),
+                hasYagiz: document.body.textContent.includes('Yağız Arda Mazlum'),
+                hasAutoEvo: !!s.autoEvo && s.autoEvo.inflationIndex === 1
+            };
+        }""")
+        assert home_info["hdrH"] <= 105 and home_info["hasSkillsBtn"] and home_info["hasMuseumBtn"] and home_info["hasYagiz"] and home_info["hasAutoEvo"], f"Home check failed: {home_info}"
+
+        # Gerçek 0.7 sn × 10 hızlı tıklama kilidi testi (engelsiz 10 gün aralığı: Gün 15..25)
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.dayOfSeason = 15;
+            s.lastEventDay = 40;
+            s.pendingEvent = null;
+            s.incomingOffers = [];
+            (s.preSeasonFriendlies || []).forEach(f => { f.played = true; });
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-single-next-day", timeout=15000)
+        rapid_lock = page.evaluate("""() => {
+            const origRand = Math.random;
+            Math.random = () => 0.99;
+            try {
+                for (let i = 0; i < 10; i++) {
+                    const btn = document.getElementById('btn-single-next-day');
+                    if (btn) btn.click();
+                }
+            } finally {
+                Math.random = origRand;
+            }
+            const btnAfter = document.getElementById('btn-single-next-day');
+            const bodyTxt = document.body.textContent || '';
+            return {
+                disabled: Boolean(btnAfter && btnAfter.disabled),
+                btnText: btnAfter ? btnAfter.textContent.trim() : '',
+                hasCooldownMsg: bodyTxt.includes('sn') && (bodyTxt.includes('Bekleme') || bodyTxt.includes('bekleme'))
+            };
+        }""")
+        assert rapid_lock["disabled"] and rapid_lock["hasCooldownMsg"], f"0.7s x 10 rapid-click cooldown did not trigger: {rapid_lock}"
+
+        # Reset day back to 1 (Yaz Kampı & Transfer dönemi başı) for subsequent checks
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.dayOfSeason = 1;
+            s.lastEventDay = 0;
+            s.pendingEvent = null;
+            s.incomingOffers = [];
+            (s.preSeasonFriendlies || []).forEach(f => { f.played = false; });
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-single-next-day", timeout=15000)
+        print("QA 2/12 PASS: Slim header, Yağız Arda Mazlum, Miras çubuğu & 0.7sn × 10 tıklama kilidi doğrulandı.")
+
+        # CHECK 3: v15 Self-Evolving Engine & Settings Telemetry Card
+        v15_res = page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.autoEvo.recentResults = ['W', 'W', 'W'];
+            const ev = window.GameEngine.generateProceduralEvent(s);
+            for (let i = 0; i < 4; i++) {
+                window.GameEngine.recordMatchAdaptation(s, { userTactic: 'press' }, true, false);
+            }
+            const oppId = s.divisions[0].clubIds.find(id => id !== s.userClubId);
+            const plan = window.GameEngine.getAdaptiveOpponentPlan(s, s.clubs[oppId]);
+            const audit = window.GameEngine.runAutoBalanceAudit(s, 1);
+            window.GameEngine.saveGame(s);
+            return {
+                procTitle: ev && ev.title,
+                planCode: plan && plan.code,
+                inflation: audit && audit.inflationIndex,
+                adaptLv: s.autoEvo.aiAdaptLevel,
+                procCnt: s.autoEvo.totalProceduralEvents
+            };
+        }""")
+        assert v15_res["procTitle"] and v15_res["planCode"] == "anti_press" and 0.88 <= v15_res["inflation"] <= 1.25 and v15_res["procCnt"] >= 1, f"v15 engine failed: {v15_res}"
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-open-settings", timeout=15000)
+        page.click("#btn-open-settings")
+        page.wait_for_selector("#v15-autoevo-panel", timeout=10000)
+        panel_txt = page.text_content("#v15-autoevo-panel")
+        assert "Öz-Evrim & Denge Motoru (v15)" in panel_txt and "ANTI-PRESS" in panel_txt and "Son Sezon Denetimi" in panel_txt, f"v15 Settings UI missing info: {panel_txt}"
+        page.screenshot(path=str(SHOT_DIR / "qa_v15_settings_telemetry.png"))
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(150)
+        print("QA 3/12 PASS: v15 Öz-Evrim motoru (prosedürel olay, anti-press AI, oto-denge) & Ayarlar telemetri paneli doğrulandı.")
+
+        # CHECK 4: Chairman Skill Tree (unlocks transfer_1 -> -25% agent commission!)
+        page.click("#btn-open-skills")
+        page.wait_for_selector('[data-unlock-skill="transfer_1"]', timeout=10000)
+        page.click('[data-unlock-skill="transfer_1"]')
+        page.wait_for_timeout(120)
+        page.click('[data-unlock-skill="finance_1"]')
+        page.wait_for_timeout(120)
+        sk_state = page.evaluate("() => { const s = window.GameEngine.loadGame(); return { u: s.unlockedSkills, bp: s.chairmanSkillPoints }; }")
+        assert "transfer_1" in sk_state["u"] and "finance_1" in sk_state["u"] and sk_state["bp"] == 0, f"Skill unlock failed: {sk_state}"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(120)
+        print("QA 4/12 PASS: Başkan Beceri Ağacı (transfer_1 + finance_1) doğrulandı.")
+
+        # CHECK 5: Trophy Museum & 10-League Ballon d'Or
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            window.GameEngine.recordTrophyMuseumEntry(s, { type: 'ucl', title: 'UEFA Şampiyonlar Ligi', scoreText: 'GS 2-1 RMA' });
+            window.GameEngine.computeWorldGalaAwards(s, 1, true);
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-open-museum", timeout=15000)
+        page.click("#btn-open-museum")
+        page.wait_for_selector(".trophy-shelf-grid", timeout=10000)
+        museum_txt = page.text_content(".modal-sheet")
+        assert "UEFA Şampiyonlar Ligi" in museum_txt and "ALTIN TOP" in museum_txt and "Golden Boy" in museum_txt, "Museum/Ballon d'Or text missing"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(120)
+        print("QA 5/12 PASS: Görsel Kupa Müzesi & 10-Lig Ballon d'Or Gecesi doğrulandı.")
+
+        # CHECK 6: Transfer Stage 1 (Loan/Swap/Hijack) + EVO-002 Stage 2 Agent Personality & -25% Commission
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.cash = Math.max(s.cash, 200000000);
+            const recs = window.GameEngine.getRealisticRecommendations(s, 30);
+            const target = recs.find(x => x.transferStatus !== 'free' && x.transferStatus !== 'loan')
+              || s.transferPool.find(x => x.transferStatus !== 'free' && x.transferStatus !== 'loan' && window.GameEngine.getPlayerTransferInterest(s, x).code !== 'no');
+            if (target) {
+                target.ovr = Math.max(target.ovr, 79);
+                target.askingPrice = Math.min(target.askingPrice || 25000000, 35000000);
+            }
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-nav="transfers"]', timeout=15000)
+        page.click('[data-nav="transfers"]')
+        page.wait_for_selector("#btn-open-deadline-desk", timeout=10000)
+        page.wait_for_selector("[data-negotiate-id]", timeout=10000)
+        clicked = page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            for (const el of document.querySelectorAll('[data-negotiate-id]')) {
+                const p = s.transferPool.find(x => x.id === el.dataset.negotiateId);
+                if (p && p.transferStatus !== 'free' && p.transferStatus !== 'loan' && window.GameEngine.getPlayerTransferInterest(s, p).code !== 'no') {
+                    el.click();
+                    return p.name;
+                }
+            }
+            return null;
+        }""")
+        assert clicked, "No club transfer target found"
+        page.wait_for_selector('[data-deal-mode="loan_opt"]', timeout=10000)
+        page.click('[data-deal-mode="loan_opt"]')
+        page.wait_for_timeout(100)
+        assert "Kiralama" in page.text_content(".modal-sheet"), "Loan mode missing"
+        page.click('[data-deal-mode="buy"]')
+        page.wait_for_timeout(100)
+        page.evaluate("""() => {
+            const sel = document.getElementById('sel-swap-player');
+            if (sel && sel.options.length > 1) { sel.selectedIndex = 1; sel.dispatchEvent(new Event('change')); }
+            const orig = Math.random;
+            Math.random = () => 0.01;
+            document.getElementById('btn-submit-club-stage1')?.click();
+            Math.random = orig;
+        }""")
+        page.wait_for_timeout(150)
+        if page.locator("#btn-match-hijack").count() > 0:
+            page.click("#btn-match-hijack")
+            page.wait_for_timeout(100)
+        # Ensure we advance into Stage 2 (if counter/hijack happened, match & submit)
+        for _ in range(3):
+            if page.locator("#agent-commission-box").count() > 0:
+                break
+            if page.locator("#btn-match-club-counter").count() > 0:
+                page.click("#btn-match-club-counter")
+                page.wait_for_timeout(80)
+            if page.locator("#btn-submit-club-stage1").count() > 0:
+                page.evaluate("""() => {
+                    const orig = Math.random;
+                    Math.random = () => 0.99;
+                    document.getElementById('btn-submit-club-stage1')?.click();
+                    Math.random = orig;
+                }""")
+                page.wait_for_timeout(120)
+        page.wait_for_selector("#agent-commission-box", timeout=10000)
+        stage2_txt = page.text_content("#agent-commission-box") or ""
+        badge_txt = page.text_content("#agent-profile-badge") or ""
+        assert any(k in badge_txt for k in ("Sert Pazarlıkçı", "Vizyon Odaklı", "Aile Dostu", "Süper Menajer")), f"Agent profile badge missing: {badge_txt}"
+        assert "Pazarlık Ustası İndirimi" in stage2_txt and "Komisyon:" in stage2_txt and "NaN" not in stage2_txt, f"EVO-002 Stage 2 commission box invalid: {stage2_txt}"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(120)
+
+        # EVO-002 Stage 2 loan_opt UI parity: no signing bonus, no jump on #rng-wage or [data-pick-role]
+        loan_clicked = page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            for (const el of document.querySelectorAll('[data-negotiate-id]')) {
+                const p = s.transferPool.find(x => x.id === el.dataset.negotiateId);
+                if (p && p.transferStatus !== 'free' && p.transferStatus !== 'loan' && window.GameEngine.getPlayerTransferInterest(s, p).code !== 'no') {
+                    el.click();
+                    return p.id;
+                }
+            }
+            return null;
+        }""")
+        assert loan_clicked, "No club transfer target found for Stage 2 loan_opt parity check"
+        page.wait_for_selector('[data-deal-mode="loan_opt"]', timeout=10000)
+        page.click('[data-deal-mode="loan_opt"]')
+        page.wait_for_timeout(100)
+        for _ in range(4):
+            if page.locator("#agent-commission-box").count() > 0:
+                break
+            if page.locator("#btn-match-hijack").count() > 0:
+                page.click("#btn-match-hijack")
+                page.wait_for_timeout(80)
+            if page.locator("#btn-match-club-counter").count() > 0:
+                page.click("#btn-match-club-counter")
+                page.wait_for_timeout(80)
+            if page.locator("#btn-submit-club-stage1").count() > 0:
+                page.evaluate("""() => {
+                    const orig = Math.random;
+                    Math.random = () => 0.99;
+                    document.getElementById('btn-submit-club-stage1')?.click();
+                    Math.random = orig;
+                }""")
+                page.wait_for_timeout(120)
+        page.wait_for_selector("#agent-commission-box", timeout=10000)
+        assert page.locator("#rng-sign-bonus").count() == 0, "Signing bonus slider must be hidden in loan_opt Stage 2"
+        loan_tot_init = (page.text_content("#lbl-stage2-total-cash") or "").strip()
+        loan_comm_init = (page.text_content("#lbl-agent-comm") or "").strip()
+        # Dispatch input on #rng-wage at same value -> total cash must NOT jump down!
+        page.evaluate("""() => {
+            const r = document.getElementById('rng-wage');
+            if (r) r.dispatchEvent(new Event('input', { bubbles: true }));
+        }""")
+        page.wait_for_timeout(60)
+        loan_tot_after_wage = (page.text_content("#lbl-stage2-total-cash") or "").strip()
+        assert loan_tot_after_wage == loan_tot_init, f"Stage 2 loan_opt total cash jumped on #rng-wage: {loan_tot_init} -> {loan_tot_after_wage}"
+        # Re-render via role pick -> total cash & commission must remain identical
+        page.locator('[data-pick-role="starter"]').click()
+        page.wait_for_timeout(80)
+        loan_tot_after_role = (page.text_content("#lbl-stage2-total-cash") or "").strip()
+        loan_comm_after_role = (page.text_content("#lbl-agent-comm") or "").strip()
+        assert loan_tot_after_role == loan_tot_init and loan_comm_after_role == loan_comm_init, (
+            f"Stage 2 loan_opt total cash/commission drifted on re-render: {loan_tot_init}/{loan_comm_init} -> {loan_tot_after_role}/{loan_comm_after_role}"
+        )
+        # Cross-check displayed total cash against engine loan upfront + commission formula (0 signing bonus)
+        loan_formula_ok = page.evaluate("""(pid) => {
+            const s = window.GameEngine.loadGame();
+            const p = s.transferPool.find(x => x.id === pid);
+            const banner = document.querySelector('.modal-sheet')?.textContent || '';
+            const wageEl = document.getElementById('rng-wage');
+            const commEl = document.getElementById('lbl-agent-comm');
+            const totEl = document.getElementById('lbl-stage2-total-cash');
+            if (!p || !wageEl || !commEl || !totEl) return { ok: false };
+            const parseEur = (t) => {
+                const m = String(t || '').replace(/\\s+/g, '').match(/([0-9.,]+)([MK])?/i);
+                if (!m) return NaN;
+                const num = parseFloat(m[1].replace(/\\./g, '').replace(',', '.'));
+                const unit = (m[2] || '').toUpperCase();
+                return unit === 'M' ? num * 1e6 : unit === 'K' ? num * 1e3 : num;
+            };
+            const commVal = parseEur(commEl.textContent);
+            const totVal = parseEur(totEl.textContent);
+            return {
+                ok: Number.isFinite(commVal) && Number.isFinite(totVal) && totVal >= commVal && !banner.includes('NaN'),
+                commText: commEl.textContent,
+                totText: totEl.textContent
+            };
+        }""", loan_clicked)
+        assert loan_formula_ok["ok"], f"Stage 2 loan_opt numeric check failed: {loan_formula_ok}"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(120)
+        print("QA 6/12 PASS: Aşama 1 (Kiralama/Takas/Çalım) + EVO-002 Aşama 2 Menajer Kişiliği, loan_opt peşin uyumu & -%25 Komisyon doğrulandı.")
+
+        # CHECK 7: Live Deadline Day Clock (cash guaranteed >= 200M)
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.cash = Math.max(s.cash, 200000000);
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-nav="transfers"]', timeout=15000)
+        page.click('[data-nav="transfers"]')
+        page.wait_for_selector("#btn-open-deadline-desk", timeout=10000)
+        page.click("#btn-open-deadline-desk")
+        page.wait_for_selector(".deadline-clock-box", timeout=10000)
+        before_sq = page.evaluate("() => window.GameEngine.loadGame().squad.length")
+        page.click("#btn-dd-advance")
+        page.wait_for_timeout(120)
+        assert page.text_content(".deadline-clock-digits").strip() == "14:00", "Deadline clock did not advance to 14:00"
+        page.locator("[data-dd-buy]").first.click()
+        page.wait_for_timeout(120)
+        after_sq = page.evaluate("() => window.GameEngine.loadGame().squad.length")
+        assert after_sq == before_sq + 1, "Deadline deal did not add player to squad"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(120)
+        print("QA 7/12 PASS: Son Gün Canlı Saat Masası (12:00 → 14:00) & flaş transfer doğrulandı.")
+
+        # CHECK 8: EVO-003 Summer Camp + Ego Crisis + Health Regen Camp + Pilot Club + Sponsor Bonus (cash >= 200M!)
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.cash = Math.max(s.cash, 200000000);
+            s.dayOfSeason = 5;
+            s.summerCamp = null;
+            const star = s.squad[0];
+            s.egoConflict = {
+                playerId: star.id, playerName: star.name, newStarName: 'Yeni Yıldız',
+                currentWage: star.wage, demandedWage: Math.round((star.wage * 1.15) / 500) * 500,
+                reason: 'Yıldız oyuncu maaş dengesi talep ediyor.'
+            };
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-nav="squad"]', timeout=15000)
+        page.click('[data-nav="squad"]')
+        page.click('[data-sub-squad="staff"]')
+        page.wait_for_selector(".ego-crisis-card", timeout=10000)
+        page.click('[data-ego-act="captain_talk"]')
+        page.wait_for_timeout(120)
+
+        # EVO-003: Select Pre-Season Summer Camp (Taktik Uyum) & verify persistence
+        page.wait_for_selector('[data-summer-camp="tactical"]', timeout=10000)
+        page.click('[data-summer-camp="tactical"]')
+        page.wait_for_timeout(120)
+        camp_txt = page.text_content("#summer-camp-card") or ""
+        assert "Tamamlandı" in camp_txt and "Taktik Uyum" in camp_txt, f"EVO-003 camp UI failed: {camp_txt}"
+        camp_saved = page.evaluate("() => window.GameEngine.loadGame().summerCamp")
+        assert camp_saved and camp_saved["id"] == "tactical", f"EVO-003 camp not persisted: {camp_saved}"
+
+        page.click("#btn-run-regen-camp")
+        page.wait_for_timeout(120)
+        page.click('[data-nav="invest"]')
+        page.click('[data-sub-inv="ventures"]')
+        page.wait_for_selector('[data-buy-partner="pilot_brazil"]', timeout=10000)
+        page.locator('[data-buy-partner="pilot_brazil"]').scroll_into_view_if_needed()
+        page.click('[data-buy-partner="pilot_brazil"]')
+        page.wait_for_timeout(120)
+        page.click('[data-sub-inv="sponsors"]')
+        page.wait_for_timeout(120)
+        assert "Hedef Bonusu:" in page.text_content(".app-shell"), "Sponsor target bonus missing"
+        hdr_h_check = page.evaluate("() => Math.round(document.querySelector('.top-bar-slim')?.getBoundingClientRect().height || 0)")
+        assert hdr_h_check <= 105, f"Top header grew above 105px: {hdr_h_check}"
+        print("QA 8/12 PASS: EVO-003 Yaz Kampı, Soyunma Odası Egosu, Sağlık Kampı, Pilot Kulüp & Hedefli Sponsorlar doğrulandı.")
+
+        # CHECK 9: 3D Live Match (EVO-006 Penalty & Freekick Smooth Camera + Rain + Replay + Trophy Ceremony) + EVO-001 Match Report
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.dayOfSeason = 14;
+            s.pendingEvent = null;
+            s.incomingOffers = [];
+            s.stadiumUpgrades.roof = 1;
+            if (s.preSeasonFriendlies?.[0]) {
+                s.preSeasonFriendlies[0].home = s.userClubId;
+                s.preSeasonFriendlies[0].played = false;
+            }
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-play-3d", timeout=15000)
+        page.evaluate("""() => {
+            const origStart = window.Scene3D.startLiveMatch;
+            window.Scene3D.startLiveMatch = (canvas, opts) => origStart(canvas, { ...opts, weatherCode: 1, isBigMatch: true });
+        }""")
+        page.click("#btn-play-3d")
+        page.wait_for_selector("#live-pitch-canvas", timeout=15000)
+        page.wait_for_selector("#btn-live-pause", timeout=15000)
+        page.wait_for_timeout(400)
+
+        # Isolate Scene3D camera assertions from background liveTimer stepMatchTick races:
+        # clicking #btn-live-pause halts app.js liveTimer; we first verify paused critical-decision zoom,
+        # then unpause Scene3D WebGL rendering directly while liveTimer stays paused.
+        page.click("#btn-live-pause")
+        page.wait_for_timeout(120)
+
+        # EVO-006 (paused decision zoom): penalty camera must still zoom smoothly while match physics are paused
+        page.evaluate("""() => {
+            window.Scene3D.triggerMatchEvent({ type: 'penalty', team: 0, shooterName: 'Osimhen' });
+            window.Scene3D.setLivePaused(true);
+        }""")
+        page.wait_for_function("() => { const s = window.Scene3D.getLiveSnapshot(); return s && s.setPieceCamActive && s.setPieceCamKind === 'penalty' && s.setPieceCamBlend > 0.2; }", timeout=10000)
+        paused_pen_snap = page.evaluate("() => window.Scene3D.getLiveSnapshot()")
+        assert paused_pen_snap["setPieceCamActive"] and paused_pen_snap["setPieceCamKind"] == "penalty" and paused_pen_snap["setPieceCamBlend"] > 0.2, (
+            f"EVO-006 paused decision penalty zoom failed: {paused_pen_snap}"
+        )
+
+        # Resume Scene3D WebGL render loop (app.js liveTimer remains paused -> zero background event races)
+        page.evaluate("() => window.Scene3D.setLivePaused(false)")
+
+        # EVO-006: Saved freekick Turkish accusative label ('FRİKİĞİ ÇIKARDI!') match check
+        page.evaluate("() => window.Scene3D.triggerMatchEvent({ type: 'save', team: 0, shooterName: 'Mertens', label: 'FRİKİĞİ ÇIKARDI!' })")
+        page.wait_for_function("() => { const s = window.Scene3D.getLiveSnapshot(); return s && s.setPieceCamActive && s.setPieceCamKind === 'freekick' && s.setPieceCamBlend > 0.2; }", timeout=10000)
+
+        # EVO-006: Freekick smooth camera focus & real-time smooth return back to broadcast
+        page.evaluate("() => window.Scene3D.triggerMatchEvent({ type: 'freekick', team: 0, takerName: 'Mertens', fkX: 28, fkZ: 5 })")
+        page.wait_for_function("() => { const s = window.Scene3D.getLiveSnapshot(); return s && s.setPieceCamActive && s.setPieceCamKind === 'freekick' && s.setPieceCamBlend > 0.2; }", timeout=10000)
+        fk_snap = page.evaluate("() => window.Scene3D.getLiveSnapshot()")
+        assert fk_snap["setPieceCamActive"] and fk_snap["setPieceCamKind"] == "freekick" and fk_snap["setPieceCamBlend"] > 0.2, f"EVO-006 freekick cam failed: {fk_snap}"
+        page.wait_for_function("() => { const s = window.Scene3D.getLiveSnapshot(); return s && !s.setPieceCamActive && s.setPieceCamBlend < 0.25; }", timeout=12000)
+        ret_snap = page.evaluate("() => window.Scene3D.getLiveSnapshot()")
+        assert (not ret_snap["setPieceCamActive"]) and ret_snap["setPieceCamBlend"] < 0.25, f"EVO-006 camera did not smoothly return: {ret_snap}"
+
+        # Existing goal replay & 3D trophy ceremony priority check (and stale setPieceCam cleared!)
+        page.evaluate("() => window.Scene3D.triggerMatchEvent({ type: 'goal', setPieceKind: 'penalty', team: 0, scorerName: 'Osimhen', label: 'PENALTIDAN GOOOL!' })")
+        page.wait_for_timeout(1200)
+        page.evaluate("() => window.Scene3D.skipReplay()")
+        page.evaluate("() => window.Scene3D.triggerTrophyCeremony('UEFA ŞAMPİYONLAR LİGİ')")
+        page.wait_for_timeout(400)
+        snap = page.evaluate("() => window.Scene3D.getLiveSnapshot()")
+        assert snap["ceremonyActive"], "3D Trophy Ceremony failed to activate"
+        assert (not snap["setPieceCamActive"]) and snap["setPieceCamBlend"] == 0, f"Stale setPieceCam not cleared on ceremony: {snap}"
+
+        # EVO-001: Verify weather attendance note renders in Match Report UI with zero NaN
+        evo1_report_ok = page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.dayOfSeason = 14;
+            s.stadiumUpgrades.roof = 1;
+            if (s.preSeasonFriendlies?.[0]) {
+                s.preSeasonFriendlies[0].home = s.userClubId;
+                s.preSeasonFriendlies[0].played = false;
+            }
+            const sess = window.GameEngine.createLiveMatchSession(s);
+            sess.isHome = true;
+            sess.weather = window.GAME_DATA.weatherTypes.rain;
+            sess.hg = 2; sess.ag = 0;
+            const res = window.GameEngine.finalizeWeekAfterMatch(s, sess);
+            window.GameEngine.saveGame(s);
+            return {
+                note: res.matchReport?.weatherAttendanceNote || '',
+                delta: res.matchReport?.weatherAttendanceDeltaPct,
+                att: res.attendance,
+                gate: res.gateIncome
+            };
+        }""")
+        assert "Yağmur" in evo1_report_ok["note"] and evo1_report_ok["delta"] == -9 and evo1_report_ok["att"] > 0 and evo1_report_ok["gate"] > 0, f"EVO-001 match report check failed: {evo1_report_ok}"
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-open-last-report", timeout=15000)
+        page.click("#btn-open-last-report")
+        page.wait_for_selector(".weather-attendance-note", timeout=10000)
+        w_note_txt = page.text_content(".weather-attendance-note") or ""
+        assert "Yağmur" in w_note_txt and "NaN" not in w_note_txt, f"EVO-001 UI note missing: {w_note_txt}"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(120)
+        print("QA 9/12 PASS: WebGL 3D Maç + EVO-006 Penaltı/Frikik Kamera + EVO-001 Maç Raporu Hava Notu doğrulandı.")
+
+        # CHECK 10: SoundFX acoustic cues
+        sfx_ok = page.evaluate("""() => {
+            const fx = window.SoundFX;
+            fx.setMode('all');
+            fx.playDeadlineTick();
+            fx.playSkillUnlock();
+            fx.playTrophyFanfare();
+            return typeof fx.playDeadlineTick === 'function' && typeof fx.playSkillUnlock === 'function' && typeof fx.playTrophyFanfare === 'function';
+        }""")
+        assert sfx_ok, "SoundFX verification failed"
+        print("QA 10/12 PASS: Web Audio Stadyum & Maç Ses Motoru doğrulandı.")
+
+        # CHECK 11: EVO-004 U19 Academy Youth Cup mid-season trigger & OVR <= POT cap
+        u19_res = page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.dayOfSeason = 184;
+            s.u19CupSeasonDone = 0;
+            s.pendingEvent = null;
+            s.incomingOffers = [];
+            s.stadiumUpgrades.academyPitch = 5;
+            s.staff.youthHead.ovr = 92;
+            const kid = { ...s.squad[0], id: 'qa_u19_kid', name: 'Arda Gençyıldız', age: 18, ovr: 79, pot: 80, value: 8500000 };
+            s.squad.push(kid);
+            const step = window.GameEngine.stepOneDay(s, { skipMatchBlock: true, suppressRandomEvent: true });
+            const blocker = window.GameEngine.getDayAdvanceBlocker(s);
+            window.GameEngine.saveGame(s);
+            const updatedKid = s.squad.find(p => p.id === 'qa_u19_kid');
+            return {
+                stepOk: step.ok,
+                hasReport: Boolean(s.lastU19CupReport),
+                blocked: blocker.blocked,
+                ovr: updatedKid?.ovr,
+                pot: updatedKid?.pot
+            };
+        }""")
+        assert u19_res["stepOk"] and u19_res["hasReport"] and (not u19_res["blocked"]) and u19_res["ovr"] <= u19_res["pot"], f"EVO-004 check failed: {u19_res}"
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-nav="squad"]', timeout=15000)
+        page.click('[data-nav="squad"]')
+        page.click('[data-sub-squad="academy"]')
+        page.wait_for_selector("#u19-youth-cup-card", timeout=10000)
+        u19_txt = page.text_content("#u19-youth-cup-card") or ""
+        assert "U19 Akademi Gençlik Kupası" in u19_txt and "NaN" not in u19_txt, f"EVO-004 UI card missing: {u19_txt}"
+        print("QA 11/12 PASS: EVO-004 Akademi U19 Gençlik Kupası (Gün 185 oto-tetik, OVR<=POT, kilitsiz akış) doğrulandı.")
+
+        # CHECK 12: EVO-005 Big-Match Manager Rivalry Briefing (non-blocking #btn-play-3d)
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.pendingEvent = null;
+            s.incomingOffers = [];
+            s.managerBriefingDoneDay = -1;
+            const userDiv = window.GameEngine.getUserDivision(s);
+            const fb = Object.values(s.clubs).find(c => c.name.includes('Fenerbahçe'));
+            let targetDay = null;
+            for (let r = 0; r < userDiv.fixtures.length; r++) {
+                const fm = (userDiv.fixtures[r] || []).find(m =>
+                    !m.played && ((m.home === s.userClubId && m.away === fb?.id) || (m.away === s.userClubId && m.home === fb?.id))
+                );
+                if (fm) { targetDay = userDiv.roundDays[r]; break; }
+            }
+            if (targetDay) s.dayOfSeason = targetDay;
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#mgr-rivalry-briefing", timeout=15000)
+        assert page.locator("#btn-play-3d").is_visible() and page.locator("#btn-play-3d").is_enabled(), "#btn-play-3d must remain unblocked"
+        page.click('[data-mgr-brief="support"]')
+        page.wait_for_timeout(150)
+        brief_txt = page.text_content("#mgr-rivalry-briefing") or ""
+        assert "Hocaya Tam Destek verildi" in brief_txt, f"EVO-005 support response missing: {brief_txt}"
+        assert page.locator("#btn-play-3d").is_enabled(), "#btn-play-3d must remain enabled after briefing"
+        print("QA 12/12 PASS: EVO-005 Derbi Hoca Rekabeti Brifingi (Hocaya Tam Destek & engelsiz maç çıkışı) doğrulandı.")
+
+        browser.close()
+
+    assert len(errors) == 0, f"Runtime errors detected: {errors}"
+    print("\n✅ ALL 12/12 UNIFIED PLAYWRIGHT QA GATE CHECKS (v16) PASSED WITH ZERO ERRORS!")
+
+
+if __name__ == "__main__":
+    run()

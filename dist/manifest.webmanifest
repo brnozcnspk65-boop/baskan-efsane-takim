@@ -1,0 +1,10 @@
+{
+  "name": "Başkan: Efsane Takım (v16)",
+  "short_name": "Başkan Efsane",
+  "description": "Öz-Evrimleşen Dünya & Dinamik Futbol Kulübü Başkanlığı Simülasyonu",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#072515",
+  "theme_color": "#0c351e",
+  "lang": "tr"
+}

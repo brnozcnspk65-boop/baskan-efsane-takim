@@ -1,0 +1,113 @@
+name: Başkan Efsane Takım — QA & Otonom Evrim
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    # Her gece UTC 03:00'te sıradaki ROADMAP.md maddesini otonom geliştir (API anahtarı tanımlıysa)
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      agent:
+        description: "Otonom ajan seçimi (claude | codex | gemini)"
+        required: false
+        default: "claude"
+      task:
+        description: "Opsiyonel görev kodu (örn: EVO-001)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  ci-qa:
+    name: "QA Gate (Syntax + Build + Balance + Playwright)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright Chromium
+        run: |
+          pip install playwright
+          python -m playwright install chromium --with-deps
+
+      - name: Run Full QA Gate
+        run: npm test
+
+  nightly-evolve:
+    name: "Otonom Geliştirme Döngüsü (PR Aç)"
+    needs: ci-qa
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright & Check API Key
+        id: check_key
+        run: |
+          AGENT="${{ github.event.inputs.agent || 'claude' }}"
+          if [ "$AGENT" = "claude" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "ready=false" >> $GITHUB_OUTPUT
+            echo "ANTHROPIC_API_KEY tanımlı değil, otonom evrim atlandı."
+            exit 0
+          fi
+          if [ "$AGENT" = "codex" ] && [ -z "$OPENAI_API_KEY" ]; then
+            echo "ready=false" >> $GITHUB_OUTPUT
+            echo "OPENAI_API_KEY tanımlı değil, otonom evrim atlandı."
+            exit 0
+          fi
+          if [ "$AGENT" = "gemini" ] && [ -z "$GEMINI_API_KEY" ]; then
+            echo "ready=false" >> $GITHUB_OUTPUT
+            echo "GEMINI_API_KEY tanımlı değil, otonom evrim atlandı."
+            exit 0
+          fi
+          echo "ready=true" >> $GITHUB_OUTPUT
+          pip install playwright
+          python -m playwright install chromium --with-deps
+          if [ "$AGENT" = "claude" ]; then npm install -g @anthropic-ai/claude-code; fi
+          if [ "$AGENT" = "codex" ]; then npm install -g @openai/codex; fi
+          if [ "$AGENT" = "gemini" ]; then npm install -g @google/gemini-cli; fi
+
+      - name: Run Autonomous Evolution Loop
+        if: steps.check_key.outputs.ready == 'true'
+        run: |
+          AGENT="${{ github.event.inputs.agent || 'claude' }}"
+          TASK_ARG=""
+          if [ -n "${{ github.event.inputs.task }}" ]; then
+            TASK_ARG="--task=${{ github.event.inputs.task }}"
+          fi
+          node scripts/auto-evolve.mjs --agent="$AGENT" $TASK_ARG --max-retries=2
+
+      - name: Create Pull Request
+        if: steps.check_key.outputs.ready == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          commit-message: "feat(auto-evolve): otonom ROADMAP geliştirme adımı"
+          branch: auto-evolve/nightly
+          title: "🤖 Otonom Geliştirme: ROADMAP.md Yeni Özellik"
+          body: |
+            Bu Pull Request `scripts/auto-evolve.mjs` tarafından otonom olarak oluşturuldu ve `npm test` (10/10 Playwright + Headless Denge QA Kapısı) testlerinden sıfır hatayla geçti.
+            Ayrıntılar için `EVOLUTION_LOG.md` ve `ROADMAP.md` dosyalarını inceleyebilirsiniz.

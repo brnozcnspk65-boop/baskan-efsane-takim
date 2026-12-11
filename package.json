@@ -1,0 +1,16 @@
+{
+  "name": "baskan-efsane-takim",
+  "version": "16.0.0",
+  "description": "Başkan: Efsane Takım (v16) — Hava Durumu Seyirci Eğrisi, Menajer Profilleri, Yaz Kampı, U19 Gençlik Kupası, Hoca Rekabeti, 3D Duran Top Kamerası & Öz-Evrimleşen Dünya",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build-single-html.mjs",
+    "bundle:preview": "node scripts/build-single-html.mjs",
+    "check": "node --check www/js/avatars.js && node --check www/js/data.js && node --check www/js/audio.js && node --check www/js/scene3d.js && node --check www/js/engine.js && node --check www/js/app.js && node --check scripts/build-single-html.mjs && node --check scripts/run-playwright-qa.mjs && node --check scripts/test-balance.mjs && node --check scripts/auto-evolve.mjs",
+    "test:balance": "node scripts/test-balance.mjs",
+    "test:ui": "node scripts/run-playwright-qa.mjs",
+    "test": "npm run check && npm run build && npm run test:balance && npm run test:ui",
+    "evolve:dry": "node scripts/auto-evolve.mjs --dry-run",
+    "evolve": "node scripts/auto-evolve.mjs"
+  }
+}
