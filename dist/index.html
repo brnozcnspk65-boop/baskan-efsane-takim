@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Başkan: Efsane" />
   <meta name="format-detection" content="telephone=no" />
-  <meta name="description" content="Başkan: Efsane Takım (v16) — Hava Durumu Seyirci Eğrisi, Menajer Profilleri & Komisyon Pazarlığı, Yaz Kampı, U19 Gençlik Kupası, Hoca Rekabeti, 3D Penaltı/Duran Top Kamerası & Öz-Evrimleşen Dünya" />
-  <title>Başkan: Efsane Takım — v16 Öz-Evrimleşen Dünya & Dinamik Yönetim</title>
+  <meta name="description" content="Başkan: Efsane Takım (v16.0.2) — Hava Durumu Seyirci Eğrisi, Menajer Profilleri & Komisyon Pazarlığı, Yaz Kampı, U19 Gençlik Kupası, Hoca Rekabeti, 3D Penaltı/Duran Top Kamerası, Kulüp Efsaneleri & Öz-Evrimleşen Dünya" />
+  <title>Başkan: Efsane Takım — v16.0.2 Öz-Evrimleşen Dünya & Dinamik Yönetim</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -2794,7 +2794,7 @@ tr.zone-rel .rank-pill { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
   <div id="app" class="app-shell">
     <div style="padding:28px 20px; color:#f1f5f9; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; text-align:center;">
       <div style="font-size:40px; margin-bottom:10px;">⚽</div>
-      <h2 style="margin:0 0 10px; color:#facc15; font-size:20px;">Başkan: Efsane Takım (v16)</h2>
+      <h2 style="margin:0 0 10px; color:#facc15; font-size:20px;">Başkan: Efsane Takım (v16.0.2)</h2>
       <p style="margin:0 0 14px; font-size:14px; line-height:1.5; color:#cbd5e1;">
         Bu ekranı görüyorsanız cihazınız (özellikle <strong>iPad / iPhone Dosyalar, WhatsApp veya AirDrop önizlemesi</strong>) güvenlik gereği yerel HTML dosyasında JavaScript çalıştırmayı engelliyor.
       </p>
@@ -2812,6 +2812,7 @@ if (typeof location !== "undefined" && /^https?:$/i.test(location.protocol)) {
   _m.href = "./manifest.webmanifest";
   document.head.appendChild(_m);
 }
+window.BASKAN_BUILD_INFO = {"version":"16.0.2","majorTag":"v16","updatedDate":"2026-12-11","updatedDateTr":"11.12.2026","latestTaskId":"EVO-012","latestAgent":"Antigravity","latestSummary":"`build-single-html.mjs` içine otomatik `window.BASKAN_BUILD_INFO` (sürüm, tarih, son EVO & son 8 evrim kaydı) gömüldü; açılış ekranı canlı sürüm rozeti (`#welcome-version-strip`), ana ekran üst çubuk sürüm etiketi (`#hdr-version-tag`), Ayarlar içi Canlı Evrim Günlüğü (`#live-evolution-log-panel`) ve dalga sonu major sürüm yükseltmesi eklendi (v16.0.2).","totalEvolutions":9,"history":[{"date":"2026-12-11","dateTr":"11.12.2026","taskId":"EVO-012","agent":"Antigravity","status":"PASS","summary":"`build-single-html.mjs` içine otomatik `window.BASKAN_BUILD_INFO` (sürüm, tarih, son EVO & son 8 evrim kaydı) gömüldü; açılış ekranı canlı sürüm rozeti (`#welcome-version-strip`), ana ekran üst çubuk sürüm etiketi (`#hdr-version-tag`), Ayarlar içi Canlı Evrim Günlüğü (`#live-evolution-log-panel`) ve dalga sonu major sürüm yükseltmesi eklendi (v16.0.2)."},{"date":"2026-12-11","dateTr":"11.12.2026","taskId":"EVO-007","agent":"Antigravity","status":"PASS","summary":"Kulüp Efsaneleri & Forma Numarası Emekliliği (Hall of Fame) sistemi (`getClubLegendsMerchBonus`, `isEligibleClubLegend`, `evaluateClubLegendCandidate`, `inductClubLegend`, `dismissLegendCandidate`), çakışmasız forma numarası yönetimi, kalıcı +%1.5 (maks +%9) marka/forma satış bonusu, Kadro & Müze Efsaneler kartı ve 13/13 Playwright QA doğrulaması eklendi (v16.0.1)."},{"date":"2026-12-09","dateTr":"09.12.2026","taskId":"EVO-006","agent":"Antigravity","status":"PASS","summary":"3D canlı maç motorunda (`scene3d.js`) `penalty` ve `freekick` olaylarında smoothstep interpolasyonlu ceza sahası kamera odaklanması ve ana yayın açısına yumuşak dönüş, `getLiveSnapshot()` telemetrisi (`setPieceCamActive`/`Blend`/`Kind`) ve `engine.js` kritik karar olayı bağlantısı eklendi."},{"date":"2026-12-09","dateTr":"09.12.2026","taskId":"EVO-005","agent":"Antigravity","status":"PASS","summary":"Büyük maçlar (derbiler ve Avrupa/CONMEBOL elemeleri) öncesi teknik direktör ekolüne özgü 1 cümlelik rakip analizi brifingi (`getBigMatchManagerBriefing`, `respondManagerBriefing`), \"Hocaya Tam Destek\" / \"Sakin Kal\" seçimleri ve kilitlemeyen Ana Sayfa maç kartı entegrasyonu eklendi."},{"date":"2026-12-09","dateTr":"09.12.2026","taskId":"EVO-004","agent":"Antigravity","status":"PASS","summary":"Sezon ortası (Gün 185+) otomatik tetiklenen Akademi Gençlik Kupası (U19) simülasyonu (`simulateU19YouthCup`), altyapı & Pilot Kulüp ölçeklemesi, finalist `age <= 20` oyuncuya `ovr <= pot` tavanlı +2 OVR sıçrama, kilitlemeyen gelen kutusu bildirimi ve U19 Akademi kartı eklendi."},{"date":"2026-12-09","dateTr":"09.12.2026","taskId":"EVO-003","agent":"Antigravity","status":"PASS","summary":"Gün 1–18 arası sezon başına 1 kez seçilebilen Sezon Öncesi Yaz Kampı (`Fiziksel Yükleme`, `Taktik Uyum`, `Asya/ABD Ticari Turu`), taktik kimya bağlantısı, sezon sıfırlaması ve Kadro → Teknik Heyet kompakt kartı eklendi."},{"date":"2026-12-09","dateTr":"09.12.2026","taskId":"EVO-002","agent":"Antigravity","status":"PASS","summary":"4 deterministik menajer kişiliği (`agentProfiles`), `%3–%8` şeffaf imza komisyonu (`getPlayerAgentProfile`, `calcAgentCommission`), `transfer_1` ile -%25 komisyon indirimi ve Aşama 2 nakit/arayüz entegrasyonu eklendi."},{"date":"2026-12-09","dateTr":"09.12.2026","taskId":"EVO-001","agent":"Antigravity","status":"PASS","summary":"Hava durumuna göre stadyum seyirci & bilet geliri eğrisi (`getWeatherAttendanceEffect`), `roof < 3` için %6–%12 yağmur/kar düşüşü, `roof >= 3` çatı muafiyeti ve maç raporunda tek satır Türkçe bilgi notu eklendi."}]};
 /* ==========================================================================
    BAŞKAN: EFSANE TAKIM — Gerçekçi & Sabit Futbolcu / Teknik Direktör Karikatür Motoru v4
    - İsim Bazlı %100 Sabit Görünüm (Asla rastgele değişmez!)
@@ -18802,8 +18803,25 @@ window.GameEngine = (function () {
   /* ========================================================================
      SİNEMATİK GİRİŞ & KULÜP SEÇİM EKRANI (CANLI STADYUM ATMOSFERİ)
      ======================================================================== */
+  function getBuildInfo() {
+    const raw = window.BASKAN_BUILD_INFO;
+    if (raw && raw.version) return raw;
+    return {
+      version: "16.0.2",
+      majorTag: "v16",
+      updatedDate: "2026-12-11",
+      updatedDateTr: "11.12.2026",
+      latestTaskId: "EVO-012",
+      latestAgent: "Antigravity",
+      latestSummary: "Canlı Sürüm Rozeti & Otonom Evrim Geçmişi",
+      totalEvolutions: 0,
+      history: []
+    };
+  }
+
   function renderNewCareerScreen() {
     stopAllLoops();
+    const bInfo = getBuildInfo();
     const country = window.GAME_DATA.countries.find((c) => c.id === setupForm.countryId) || window.GAME_DATA.countries[0];
     const savedGame = E.loadGame();
 
@@ -18820,7 +18838,7 @@ window.GameEngine = (function () {
         <div class="welcome-hero-stage">
           <canvas id="welcome-3d-hero"></canvas>
           <div class="welcome-hero-vignette">
-            <span class="welcome-brand-kicker"><span class="live-pulse-dot" style="color:var(--emerald);"></span>2026/27 SEZONU • v16 • 10 BÜYÜK FUTBOL ÜLKESİ</span>
+            <span class="welcome-brand-kicker"><span class="live-pulse-dot" style="color:var(--emerald);"></span>2026/27 SEZONU • v${bInfo.version} • 10 BÜYÜK FUTBOL ÜLKESİ</span>
             <h1 class="welcome-brand-title">Başkan: Efsane Takım</h1>
             <p class="welcome-brand-sub">
               Transfermarkt ekonomisi, gerçekçi 3D stadyumlar ve 10 dev ligde kulüp başkanlığı deneyimi.
@@ -18829,6 +18847,13 @@ window.GameEngine = (function () {
               <span class="welcome-feature-pill">Transfermarkt Verileri</span>
               <span class="welcome-feature-pill">10 Dünya Ligi</span>
               <span class="welcome-feature-pill">3D Yayın & Stadyum Sesi</span>
+            </div>
+            <div id="welcome-version-strip" class="tabular" style="margin-top:9px; display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:rgba(5,25,15,0.78); border:1px solid rgba(250,204,21,0.38); font-size:11px; color:#e2e8f0;">
+              <strong style="color:var(--gold);">Sürüm v${bInfo.version}</strong>
+              <span style="opacity:0.55;">•</span>
+              <span>Güncelleme: <strong>${bInfo.updatedDateTr || bInfo.updatedDate}</strong></span>
+              <span style="opacity:0.55;">•</span>
+              <span style="color:#34d399; font-weight:700;">${bInfo.latestTaskId}</span>
             </div>
           </div>
         </div>
@@ -20083,6 +20108,7 @@ window.GameEngine = (function () {
     else if (activeTab === "invest") bodyHTML = buildInvestTab(userClub, userDiv, ffp);
     else if (activeTab === "league") bodyHTML = buildLeagueTab(userClub, userDiv);
 
+    const bInfo = getBuildInfo();
     rootEl.innerHTML = `
       <header class="top-bar top-bar-slim">
         <div class="top-bar-main">
@@ -20090,7 +20116,7 @@ window.GameEngine = (function () {
             <div class="crest-badge" style="width:34px; height:34px;">${window.renderClubCrestSVG(userClub, 34)}</div>
             <div class="club-title-wrap">
               <h1 class="club-title" style="font-size:18px;">${userClub.name}</h1>
-              <div class="club-subtitle">${userDiv.name} • Bşk. ${state.chairmanName}</div>
+              <div class="club-subtitle">${userDiv.name} • Bşk. ${state.chairmanName} • <span id="hdr-version-tag" style="color:var(--gold); font-weight:800;" title="Son Güncelleme: ${bInfo.updatedDateTr || bInfo.updatedDate} (${bInfo.latestTaskId})">v${bInfo.version}</span></div>
             </div>
           </div>
           <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
@@ -22861,6 +22887,7 @@ window.GameEngine = (function () {
 
     if (activeModal.type === "settings") {
       const approval = E.getElectionApproval(state);
+      const bInfo = getBuildInfo();
       const evo = state.autoEvo || { inflationIndex: 1.0, aiAdaptLevel: 0, totalProceduralEvents: 0, seasonLogs: [] };
       const adaptPlan = typeof E.getAdaptiveOpponentPlan === "function" ? E.getAdaptiveOpponentPlan(state, null) : { code: "neutral", note: "" };
       const lastAudit = (evo.seasonLogs || [])[0] || null;
@@ -22916,6 +22943,24 @@ window.GameEngine = (function () {
                 </div>
                 <div style="font-size:11px; color:#cbd5e1; line-height:1.35;">${adaptStatusLabel}</div>
                 ${lastAudit ? `<div style="font-size:10.5px; color:#94a3b8; margin-top:4px; border-top:1px solid rgba(255,255,255,0.08); padding-top:4px;">Son Sezon Denetimi (${lastAudit.yearLabel}): ${lastAudit.note}</div>` : `<div style="font-size:10.5px; color:#94a3b8; margin-top:4px;">Sezon sonunda otomatik ekonomi & rekabet denetimi uygulanır.</div>`}
+              </div>
+              <div id="live-evolution-log-panel" style="background:rgba(250,204,21,0.07); border:1px solid rgba(250,204,21,0.28); border-radius:12px; padding:10px 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+                  <div style="font-weight:800; font-size:12.5px; color:#fde047;">🤖 Canlı Sürüm & Otonom Evrim Günlüğü</div>
+                  <span style="font-size:10.5px; font-weight:800; color:#160f02; background:var(--gold); padding:2px 8px; border-radius:999px;">v${bInfo.version}</span>
+                </div>
+                <div style="font-size:11px; color:#e2e8f0; margin-bottom:6px;">
+                  Son Güncelleme: <strong>${bInfo.updatedDateTr || bInfo.updatedDate}</strong> • Son Görev: <strong style="color:#34d399;">${bInfo.latestTaskId}</strong>${bInfo.totalEvolutions ? ` • Toplam ${bInfo.totalEvolutions} Evrim` : ""}
+                </div>
+                ${(bInfo.history || []).length ? `
+                  <div style="display:flex; flex-direction:column; gap:4px; max-height:135px; overflow-y:auto;">
+                    ${(bInfo.history || []).slice(0, 6).map((h) => `
+                      <div style="font-size:10.5px; color:#cbd5e1; background:rgba(0,0,0,0.22); border-radius:7px; padding:5px 7px; line-height:1.32;">
+                        <strong style="color:var(--gold);">${h.taskId}</strong> <span style="color:#94a3b8;">(${h.dateTr || h.date})</span> — ${h.summary}
+                      </div>
+                    `).join("")}
+                  </div>
+                ` : `<div style="font-size:10.5px; color:#94a3b8;">Her otonom güncellemede sürüm numarası ve geliştirme kaydı buraya otomatik eklenir.</div>`}
               </div>
               <button id="btn-open-career-offers" class="btn btn-gold btn-block">🏛️ İstifa Et & Başka Kulüp Teklifleri Gör</button>
               <button id="btn-open-guide-settings" class="btn btn-secondary btn-block">💡 Danışman Rehberini Göster</button>

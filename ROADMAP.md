@@ -74,7 +74,7 @@ Ajan her döngüde ilk işaretlenmemiş (`- [ ]`) görevi alır, geliştirir, `n
   - **Kapsam:** Önemli bir ilk 11 oyuncusu (`ovr >= 78`, `injuryDays >= 10`) sakatlandığında Kadro → Sağlık/Sakatlık alanında başkana 2 seçenek sunulsun: `Tam Rehabilitasyon` (standart süre, sıfır nüks riski, tam kondisyon) veya `Hızlandırılmış Tedavi` (süreyi %35 kısaltır ancak ilk 3 maçta %28 nüks sakatlık riski taşır). Sağlık tesisi seviyesi nüks riskini düşürsün.
   - **Kabul Kriterleri:** Gün atlama engelini bozmaz, sakat oyuncu sahaya hatalı şekilde çıkmaz, sıfır `NaN`, `npm test` hatasız geçer.
 
-- [ ] **EVO-012: Oyun İçi Canlı Evrim Geçmişi & Sürüm Rozeti (Ayarlar)**
+- [x] **EVO-012: Oyun İçi Canlı Evrim Geçmişi & Sürüm Rozeti (Ayarlar)**
   - **Hedef Dosyalar:** `scripts/build-single-html.mjs`, `www/js/app.js`, `scripts/test-balance.mjs`, `tests/verify_all.py`
   - **Kapsam:** `scripts/build-single-html.mjs` derleme sırasında `package.json` sürümünü ve `EVOLUTION_LOG.md` içindeki son 8 otonom yükseltmeyi hafif bir inline sabit (`window.BASKAN_BUILD_INFO`) olarak pakete gömsün; Ayarlar modalında v15 Öz-Evrim telemetrisinin hemen altında mevcut canlı sürüm numarası ve son otonom geliştirmeler okunaklı biçimde listelensin.
   - **Kabul Kriterleri:** Sıfır harici dosya/fetch bağımlılığı (offline HTML'de %100 çalışır), Türkçe arayüz, `npm test` hatasız geçer.

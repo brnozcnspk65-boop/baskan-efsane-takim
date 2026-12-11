@@ -242,12 +242,18 @@ function runQaGate() {
   return { ok: false, output: combined };
 }
 
-function bumpPackageVersion() {
+function bumpPackageVersion(promoteMajor = false) {
   if (!fs.existsSync(pkgPath)) return null;
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
   const parts = String(pkg.version || "16.0.0").split(".").map((n) => parseInt(n, 10) || 0);
   while (parts.length < 3) parts.push(0);
-  parts[2] += 1;
+  if (promoteMajor) {
+    parts[0] += 1;
+    parts[1] = 0;
+    parts[2] = 0;
+  } else {
+    parts[2] += 1;
+  }
   const nextVersion = parts.join(".");
   pkg.version = nextVersion;
   fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
@@ -377,7 +383,7 @@ function main() {
   }
 
   if (passed) {
-    const newVersion = bumpPackageVersion();
+    const newVersion = bumpPackageVersion(pending.length === 1);
     markTaskCompleted(task, resolvedAgent, newVersion);
     runCmd("npm", ["run", "build"], { capture: false });
     writeSummary(opts.summaryFile, {

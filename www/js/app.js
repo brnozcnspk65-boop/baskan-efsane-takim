@@ -261,8 +261,25 @@
   /* ========================================================================
      SİNEMATİK GİRİŞ & KULÜP SEÇİM EKRANI (CANLI STADYUM ATMOSFERİ)
      ======================================================================== */
+  function getBuildInfo() {
+    const raw = window.BASKAN_BUILD_INFO;
+    if (raw && raw.version) return raw;
+    return {
+      version: "16.0.2",
+      majorTag: "v16",
+      updatedDate: "2026-12-11",
+      updatedDateTr: "11.12.2026",
+      latestTaskId: "EVO-012",
+      latestAgent: "Antigravity",
+      latestSummary: "Canlı Sürüm Rozeti & Otonom Evrim Geçmişi",
+      totalEvolutions: 0,
+      history: []
+    };
+  }
+
   function renderNewCareerScreen() {
     stopAllLoops();
+    const bInfo = getBuildInfo();
     const country = window.GAME_DATA.countries.find((c) => c.id === setupForm.countryId) || window.GAME_DATA.countries[0];
     const savedGame = E.loadGame();
 
@@ -279,7 +296,7 @@
         <div class="welcome-hero-stage">
           <canvas id="welcome-3d-hero"></canvas>
           <div class="welcome-hero-vignette">
-            <span class="welcome-brand-kicker"><span class="live-pulse-dot" style="color:var(--emerald);"></span>2026/27 SEZONU • v16 • 10 BÜYÜK FUTBOL ÜLKESİ</span>
+            <span class="welcome-brand-kicker"><span class="live-pulse-dot" style="color:var(--emerald);"></span>2026/27 SEZONU • v${bInfo.version} • 10 BÜYÜK FUTBOL ÜLKESİ</span>
             <h1 class="welcome-brand-title">Başkan: Efsane Takım</h1>
             <p class="welcome-brand-sub">
               Transfermarkt ekonomisi, gerçekçi 3D stadyumlar ve 10 dev ligde kulüp başkanlığı deneyimi.
@@ -288,6 +305,13 @@
               <span class="welcome-feature-pill">Transfermarkt Verileri</span>
               <span class="welcome-feature-pill">10 Dünya Ligi</span>
               <span class="welcome-feature-pill">3D Yayın & Stadyum Sesi</span>
+            </div>
+            <div id="welcome-version-strip" class="tabular" style="margin-top:9px; display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:rgba(5,25,15,0.78); border:1px solid rgba(250,204,21,0.38); font-size:11px; color:#e2e8f0;">
+              <strong style="color:var(--gold);">Sürüm v${bInfo.version}</strong>
+              <span style="opacity:0.55;">•</span>
+              <span>Güncelleme: <strong>${bInfo.updatedDateTr || bInfo.updatedDate}</strong></span>
+              <span style="opacity:0.55;">•</span>
+              <span style="color:#34d399; font-weight:700;">${bInfo.latestTaskId}</span>
             </div>
           </div>
         </div>
@@ -1542,6 +1566,7 @@
     else if (activeTab === "invest") bodyHTML = buildInvestTab(userClub, userDiv, ffp);
     else if (activeTab === "league") bodyHTML = buildLeagueTab(userClub, userDiv);
 
+    const bInfo = getBuildInfo();
     rootEl.innerHTML = `
       <header class="top-bar top-bar-slim">
         <div class="top-bar-main">
@@ -1549,7 +1574,7 @@
             <div class="crest-badge" style="width:34px; height:34px;">${window.renderClubCrestSVG(userClub, 34)}</div>
             <div class="club-title-wrap">
               <h1 class="club-title" style="font-size:18px;">${userClub.name}</h1>
-              <div class="club-subtitle">${userDiv.name} • Bşk. ${state.chairmanName}</div>
+              <div class="club-subtitle">${userDiv.name} • Bşk. ${state.chairmanName} • <span id="hdr-version-tag" style="color:var(--gold); font-weight:800;" title="Son Güncelleme: ${bInfo.updatedDateTr || bInfo.updatedDate} (${bInfo.latestTaskId})">v${bInfo.version}</span></div>
             </div>
           </div>
           <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
@@ -4320,6 +4345,7 @@
 
     if (activeModal.type === "settings") {
       const approval = E.getElectionApproval(state);
+      const bInfo = getBuildInfo();
       const evo = state.autoEvo || { inflationIndex: 1.0, aiAdaptLevel: 0, totalProceduralEvents: 0, seasonLogs: [] };
       const adaptPlan = typeof E.getAdaptiveOpponentPlan === "function" ? E.getAdaptiveOpponentPlan(state, null) : { code: "neutral", note: "" };
       const lastAudit = (evo.seasonLogs || [])[0] || null;
@@ -4375,6 +4401,24 @@
                 </div>
                 <div style="font-size:11px; color:#cbd5e1; line-height:1.35;">${adaptStatusLabel}</div>
                 ${lastAudit ? `<div style="font-size:10.5px; color:#94a3b8; margin-top:4px; border-top:1px solid rgba(255,255,255,0.08); padding-top:4px;">Son Sezon Denetimi (${lastAudit.yearLabel}): ${lastAudit.note}</div>` : `<div style="font-size:10.5px; color:#94a3b8; margin-top:4px;">Sezon sonunda otomatik ekonomi & rekabet denetimi uygulanır.</div>`}
+              </div>
+              <div id="live-evolution-log-panel" style="background:rgba(250,204,21,0.07); border:1px solid rgba(250,204,21,0.28); border-radius:12px; padding:10px 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+                  <div style="font-weight:800; font-size:12.5px; color:#fde047;">🤖 Canlı Sürüm & Otonom Evrim Günlüğü</div>
+                  <span style="font-size:10.5px; font-weight:800; color:#160f02; background:var(--gold); padding:2px 8px; border-radius:999px;">v${bInfo.version}</span>
+                </div>
+                <div style="font-size:11px; color:#e2e8f0; margin-bottom:6px;">
+                  Son Güncelleme: <strong>${bInfo.updatedDateTr || bInfo.updatedDate}</strong> • Son Görev: <strong style="color:#34d399;">${bInfo.latestTaskId}</strong>${bInfo.totalEvolutions ? ` • Toplam ${bInfo.totalEvolutions} Evrim` : ""}
+                </div>
+                ${(bInfo.history || []).length ? `
+                  <div style="display:flex; flex-direction:column; gap:4px; max-height:135px; overflow-y:auto;">
+                    ${(bInfo.history || []).slice(0, 6).map((h) => `
+                      <div style="font-size:10.5px; color:#cbd5e1; background:rgba(0,0,0,0.22); border-radius:7px; padding:5px 7px; line-height:1.32;">
+                        <strong style="color:var(--gold);">${h.taskId}</strong> <span style="color:#94a3b8;">(${h.dateTr || h.date})</span> — ${h.summary}
+                      </div>
+                    `).join("")}
+                  </div>
+                ` : `<div style="font-size:10.5px; color:#94a3b8;">Her otonom güncellemede sürüm numarası ve geliştirme kaydı buraya otomatik eklenir.</div>`}
               </div>
               <button id="btn-open-career-offers" class="btn btn-gold btn-block">🏛️ İstifa Et & Başka Kulüp Teklifleri Gör</button>
               <button id="btn-open-guide-settings" class="btn btn-secondary btn-block">💡 Danışman Rehberini Göster</button>

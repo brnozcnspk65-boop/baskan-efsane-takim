@@ -74,7 +74,12 @@ def run():
         page.reload(wait_until="domcontentloaded")
         page.wait_for_selector("#btn-start-takeover", timeout=15000)
         kicker_txt = page.text_content(".welcome-brand-kicker") or ""
-        assert "v16" in kicker_txt, f"Welcome kicker v16 bekleniyordu: {kicker_txt}"
+        build_info = page.evaluate("() => window.BASKAN_BUILD_INFO || null")
+        assert build_info and build_info.get("version"), f"BASKAN_BUILD_INFO eksik: {build_info}"
+        ver_tag = f"v{build_info['version']}"
+        assert ver_tag in kicker_txt, f"Welcome kicker {ver_tag} bekleniyordu: {kicker_txt}"
+        ver_strip_txt = page.text_content("#welcome-version-strip") or ""
+        assert ver_tag in ver_strip_txt and "Güncelleme:" in ver_strip_txt, f"Welcome version strip eksik: {ver_strip_txt}"
         page.click("#btn-start-takeover")
         page.wait_for_selector(".country-grid-10", timeout=15000)
 
@@ -87,7 +92,7 @@ def run():
             };
         }""")
         assert setup_check["countries"] == 10 and setup_check["hasAllChairmen"], f"Setup check failed: {setup_check}"
-        print("QA 1/12 PASS: v16 açılış ekranı, 10 futbol ülkesi & 4 zorunlu başkan ismi doğrulandı.")
+        print(f"QA 1/13 PASS: {ver_tag} açılış ekranı canlı sürüm rozeti, 10 futbol ülkesi & 4 zorunlu başkan ismi doğrulandı.")
 
         # Launch career (TR - Galatasaray - Şevder Yiğit)
         page.click('[data-country="TR"]')
@@ -103,13 +108,14 @@ def run():
             const s = window.GameEngine.loadGame();
             return {
                 hdrH: hdr ? Math.round(hdr.getBoundingClientRect().height) : -1,
+                hdrVer: document.getElementById('hdr-version-tag')?.textContent || '',
                 hasSkillsBtn: !!document.getElementById('btn-open-skills'),
                 hasMuseumBtn: !!document.getElementById('btn-open-museum'),
                 hasYagiz: document.body.textContent.includes('Yağız Arda Mazlum'),
                 hasAutoEvo: !!s.autoEvo && s.autoEvo.inflationIndex === 1
             };
         }""")
-        assert home_info["hdrH"] <= 105 and home_info["hasSkillsBtn"] and home_info["hasMuseumBtn"] and home_info["hasYagiz"] and home_info["hasAutoEvo"], f"Home check failed: {home_info}"
+        assert home_info["hdrH"] <= 105 and home_info["hdrVer"] == ver_tag and home_info["hasSkillsBtn"] and home_info["hasMuseumBtn"] and home_info["hasYagiz"] and home_info["hasAutoEvo"], f"Home check failed: {home_info}"
 
         # Gerçek 0.7 sn × 10 hızlı tıklama kilidi testi (engelsiz 10 gün aralığı: Gün 15..25)
         page.evaluate("""() => {
@@ -185,10 +191,12 @@ def run():
         page.wait_for_selector("#v15-autoevo-panel", timeout=10000)
         panel_txt = page.text_content("#v15-autoevo-panel")
         assert "Öz-Evrim & Denge Motoru (v15)" in panel_txt and "ANTI-PRESS" in panel_txt and "Son Sezon Denetimi" in panel_txt, f"v15 Settings UI missing info: {panel_txt}"
+        evo_log_txt = page.text_content("#live-evolution-log-panel") or ""
+        assert ver_tag in evo_log_txt and "EVO-012" in evo_log_txt and "NaN" not in evo_log_txt, f"EVO-012 live evolution panel missing info: {evo_log_txt}"
         page.screenshot(path=str(SHOT_DIR / "qa_v15_settings_telemetry.png"))
         page.click("#btn-modal-close")
         page.wait_for_timeout(150)
-        print("QA 3/12 PASS: v15 Öz-Evrim motoru (prosedürel olay, anti-press AI, oto-denge) & Ayarlar telemetri paneli doğrulandı.")
+        print("QA 3/13 PASS: v15 Öz-Evrim motoru + EVO-012 Canlı Sürüm & Evrim Günlüğü paneli doğrulandı.")
 
         # CHECK 4: Chairman Skill Tree (unlocks transfer_1 -> -25% agent commission!)
         page.click("#btn-open-skills")
