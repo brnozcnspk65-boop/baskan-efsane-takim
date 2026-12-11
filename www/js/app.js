@@ -2853,9 +2853,26 @@
       `;
     }
 
-    const q = searchFilter.query.trim().toLowerCase();
+    const foldSearchText = (str) => String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ı/g, "i").replace(/İ/g, "i")
+      .replace(/ø/g, "o").replace(/Ø/g, "o")
+      .replace(/ł/g, "l").replace(/Ł/g, "l")
+      .replace(/đ/g, "d").replace(/Đ/g, "d")
+      .replace(/ß/g, "ss")
+      .replace(/['’.-]/g, " ")
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, " ");
+
+    const q = foldSearchText(searchFilter.query);
+    const qTokens = q ? q.split(" ") : [];
     const filtered = (state.transferPool || []).filter((p) => {
-      if (q && !p.name.toLowerCase().includes(q) && !(p.sellerClub || "").toLowerCase().includes(q)) return false;
+      if (qTokens.length) {
+        const hay = `${foldSearchText(p.name)} ${foldSearchText(p.sellerClub)}`;
+        if (!qTokens.every((tok) => hay.includes(tok))) return false;
+      }
       if (searchFilter.pos !== "ALL" && p.pos !== searchFilter.pos) return false;
       if (searchFilter.ageBand === "U21" && p.age > 21) return false;
       if (searchFilter.ageBand === "PRIME" && (p.age < 22 || p.age > 28)) return false;
@@ -2866,12 +2883,13 @@
       if (searchFilter.maxPriceM !== "ALL" && p.askingPrice > Number(searchFilter.maxPriceM) * 1000000) return false;
       return true;
     }).sort((a, b) => b.ovr - a.ovr);
+    const maxShow = q ? 60 : 25;
 
     return `
       ${tabs}
       ${ffpBanner}
       <section class="surface-card" style="display:flex; flex-direction:column; gap:8px;">
-        <input id="inp-tr-query" class="input-field" placeholder="Futbolcu veya kulüp adı ara (ör. Osimhen, Arda Güler, Benfica)..." value="${searchFilter.query}" />
+        <input id="inp-tr-query" class="input-field" placeholder="Futbolcu veya kulüp adı ara (ör. Mbappe, Messi, Osimhen, Arda Guler, Odegaard)..." value="${searchFilter.query}" />
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
           <select id="flt-pos" class="select-field" style="min-height:36px; padding:5px 8px; font-size:12px;">
             <option value="ALL" ${searchFilter.pos === "ALL" ? "selected" : ""}>Mevki: Tümü</option>
@@ -2901,8 +2919,8 @@
           </select>
         </div>
       </section>
-      <div style="font-size:11px; color:var(--text-muted); padding:0 2px; font-weight:600;">Sonuç: ${filtered.length} oyuncu (En yüksek 25 reyting listeleniyor)</div>
-      <div class="list-stack">${filtered.slice(0, 25).map(renderMarketPlayerCard).join("")}</div>
+      <div style="font-size:11px; color:var(--text-muted); padding:0 2px; font-weight:600;">Transfermarkt Havuzu: ${(state.transferPool || []).length} oyuncu • Sonuç: ${filtered.length} (En yüksek ${Math.min(filtered.length, maxShow)} listeleniyor)</div>
+      <div class="list-stack">${filtered.slice(0, maxShow).map(renderMarketPlayerCard).join("")}</div>
     `;
   }
 

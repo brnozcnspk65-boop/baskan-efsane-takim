@@ -740,25 +740,83 @@ window.GameEngine = (function () {
   }
 
   /* ========================================================================
-     GAZETE ("EFSANE SPOR") & CANLI DÜNYA TRANSFER PİYASASI MOTORU
+     GAZETE ("EFSANE SPOR") & CANLI DÜNYA TRANSFER PİYASASI MOTORU (GERÇEKÇİ KADEMELİ PİYASA)
      ======================================================================== */
-  const ELITE_BUYERS = [
-    "Real Madrid", "Manchester City", "Arsenal", "Liverpool", "FC Barcelona",
-    "Bayern Münih", "Paris Saint-Germain", "Inter", "Atlético Madrid", "Chelsea",
-    "Bayer Leverkusen", "Juventus", "AC Milan", "Borussia Dortmund", "SSC Napoli"
+  const SUPER_ELITE_BUYERS = [
+    "Real Madrid", "Manchester City", "Paris Saint-Germain", "Bayern Münih",
+    "Liverpool", "Arsenal", "Chelsea", "Manchester United", "FC Barcelona", "Al-Hilal"
   ];
-  const UPPER_MID_BUYERS = [
+  const EURO_ELITE_BUYERS = [
+    "Inter", "Atlético Madrid", "Juventus", "AC Milan", "SSC Napoli",
+    "Borussia Dortmund", "Bayer Leverkusen", "Tottenham Hotspur",
+    "Newcastle United", "Aston Villa", "RB Leipzig", "Al-Nassr"
+  ];
+  const CONTINENTAL_BUYERS = [
     "Galatasaray", "Fenerbahçe", "Beşiktaş", "Trabzonspor", "SL Benfica",
-    "Sporting CP", "FC Porto", "Ajax", "Aston Villa", "Tottenham Hotspur",
-    "Newcastle United", "RB Leipzig", "Atalanta", "AS Roma", "Olympique Marsilya",
-    "Real Betis", "Villarreal CF", "Eintracht Frankfurt", "PSV Eindhoven"
+    "Sporting CP", "FC Porto", "Ajax", "PSV Eindhoven", "Feyenoord",
+    "Atalanta", "AS Roma", "SS Lazio", "Olympique Marsilya", "Olympique Lyon",
+    "AS Monaco", "Real Betis", "Villarreal CF", "Sevilla FC",
+    "Eintracht Frankfurt", "VfB Stuttgart", "Athletic Bilbao", "Real Sociedad",
+    "Flamengo", "River Plate"
   ];
-  const MID_BUYERS = [
+  const DOMESTIC_MID_BUYERS = [
     "Başakşehir FK", "Samsunspor", "Göztepe", "Eyüpspor", "Konyaspor",
+    "Antalyaspor", "Sivasspor", "Kasımpaşa", "Gaziantep FK",
     "SC Braga", "FC Kopenhag", "AZ Alkmaar", "Olympiakos", "PAOK",
     "Celtic FC", "Club Brugge", "Bologna FC", "ACF Fiorentina", "RC Lens",
-    "Antalyaspor", "Sivasspor", "Bursaspor", "Leicester City", "Southampton"
+    "Rennes", "Lecce", "Leicester City", "Southampton", "Al-Shabab"
   ];
+  const ELITE_BUYERS = SUPER_ELITE_BUYERS;
+  const UPPER_MID_BUYERS = CONTINENTAL_BUYERS;
+  const MID_BUYERS = DOMESTIC_MID_BUYERS;
+
+  function getRealisticBuyerPool(ovr, feeEuro = 0) {
+    const rating = Number(ovr || 70);
+    const fee = Math.max(0, Number(feeEuro || 0));
+    if (rating >= 86 || fee >= 75000000) return SUPER_ELITE_BUYERS;
+    if (rating >= 80 || fee >= 32000000) return [...SUPER_ELITE_BUYERS, ...EURO_ELITE_BUYERS];
+    if (rating >= 74 || fee >= 12000000) return [...EURO_ELITE_BUYERS, ...CONTINENTAL_BUYERS];
+    return DOMESTIC_MID_BUYERS;
+  }
+
+  function getEligibleHijackRivals(state, player, askEuro = 0) {
+    const ovr = Number(player?.ovr || 75);
+    const fee = Math.max(Number(askEuro || 0), Number(player?.askingPrice || 0), Number(player?.value || 0));
+    const userClubName = state?.clubs?.[state?.userClubId]?.name || "";
+    const sellerClub = player?.sellerClub || "";
+    const allRivals = (window.GAME_DATA?.rivalChairmen || []).filter(
+      (r) => r.club !== userClubName && r.club !== sellerClub
+    );
+
+    let allowedTiers;
+    if (ovr >= 86 || fee >= 75000000) {
+      allowedTiers = new Set(["super_elite"]);
+    } else if (ovr >= 82 || fee >= 38000000) {
+      allowedTiers = new Set(["super_elite", "euro_elite"]);
+    } else if (ovr >= 76 || fee >= 12000000) {
+      allowedTiers = new Set(["super_elite", "euro_elite", "continental"]);
+    } else {
+      allowedTiers = new Set(["continental", "domestic_mid"]);
+    }
+
+    const strict = allRivals.filter((r) => {
+      const tier = r.tier || "domestic_mid";
+      const minOvr = r.minOvr != null ? r.minOvr : 65;
+      const maxOvr = r.maxOvr != null ? r.maxOvr : 99;
+      const maxBid = r.maxBidEuro != null ? r.maxBidEuro : 15000000;
+      return allowedTiers.has(tier) && ovr >= minOvr && ovr <= maxOvr && fee <= maxBid;
+    });
+
+    if (strict.length > 0) return strict;
+
+    // Süper yıldızın bonservisi tavanı biraz aşıyorsa sadece en yüksek bütçeli süper elit kulüplere (maxBid >= %80 fee) izin ver; asla alt kademeye düşme!
+    return allRivals.filter((r) => {
+      const tier = r.tier || "domestic_mid";
+      const maxOvr = r.maxOvr != null ? r.maxOvr : 99;
+      const maxBid = r.maxBidEuro != null ? r.maxBidEuro : 15000000;
+      return allowedTiers.has(tier) && ovr <= maxOvr && fee <= maxBid * 1.25;
+    });
+  }
 
   function recordTransferDeal(state, deal) {
     state.transferHistoryFeed = state.transferHistoryFeed || [];
@@ -859,9 +917,7 @@ window.GameEngine = (function () {
       const p = pick(subPool);
       if (!p) continue;
 
-      let buyerPool = MID_BUYERS;
-      if (p.ovr >= 82) buyerPool = ELITE_BUYERS;
-      else if (p.ovr >= 74) buyerPool = UPPER_MID_BUYERS;
+      const buyerPool = getRealisticBuyerPool(p.ovr, p.askingPrice || p.value || 0);
 
       const validBuyers = buyerPool.filter((b) => b !== userClubName && b !== p.sellerClub);
       if (!validBuyers.length) continue;
@@ -973,7 +1029,7 @@ window.GameEngine = (function () {
       // Önceki sezondan kalan serbest oyuncuların çoğu yaz başında kulüp bulur, çürümez!
       if (p.transferStatus === "free") {
         if (Math.random() < 0.82) {
-          const buyers = p.ovr >= 75 ? UPPER_MID_BUYERS : MID_BUYERS;
+          const buyers = getRealisticBuyerPool(p.ovr, p.value || 0);
           p.sellerClub = pick(buyers);
           p.transferStatus = "club";
           p.contractYears = randInt(1, 3);
@@ -1337,33 +1393,36 @@ window.GameEngine = (function () {
     const isArchRival = topDivClubs.includes(state.clubs[state.userClubId]?.name) && topDivClubs.includes(p.sellerClub);
     const rivalPremium = isArchRival ? 1.30 : 1.0;
 
-    // Transfer Çalımı (Rival Chairman Hijack Duel) — OVR >= 78 yıldızlarda %32 ihtimalle rakip başkan devreye girer!
+    // Transfer Çalımı (Rival Chairman Hijack Duel) — OVR >= 78 yıldızlarda sadece mali & prestij olarak o oyuncuyu alabilecek gerçekçi kulüpler devreye girer!
     const hijackShield = getChairmanSkillBonus(state, "hijackShield") > 0;
     if (!neg.hijackResolved && !neg.hijackRival && !isLoan && p.ovr >= 78 && Math.random() < (hijackShield ? 0.12 : 0.34)) {
-      const userClubName = state.clubs[state.userClubId]?.name || "";
-      const rivals = (window.GAME_DATA.rivalChairmen || []).filter((r) => r.club !== userClubName && r.club !== p.sellerClub);
-      const localRivals = rivals.filter((r) => r.country === state.countryId);
-      const rv = pick(localRivals.length && Math.random() < 0.65 ? localRivals : rivals) || { name: "Rakip Başkan", club: "Avrupa Devi" };
-      const rivalBid = Math.round(((baseFullAsk * (hijackShield ? 1.06 : 1.14)) / 50000)) * 50000;
-      const realisticCap = Math.round((baseFullAsk * 1.24) / 50000) * 50000;
-      neg.hijackRival = {
-        chairmanName: rv.name,
-        clubName: rv.club,
-        bidEuro: Math.min(realisticCap, Math.max(rivalBid, upfront + 250000))
-      };
-      pushSocialPost(state, {
-        handle: "@TransferSonDakika",
-        name: "Transfer Son Dakika 🚨",
-        tone: "warn",
-        text: `FLAŞ ÇALIM! ${rv.club} Başkanı ${rv.name}, ${p.name} için masaya ${formatEuro(neg.hijackRival.bidEuro)} ile girdi! #TransferÇalımı`
-      });
-      return {
-        clubAccepted: false,
-        hijacked: true,
-        hijackRival: neg.hijackRival,
-        clubPatience: neg.clubPatience ?? 100,
-        feedback: `🚨 TRANSFER ÇALIMI! ${rv.club} Başkanı ${rv.name}, ${p.name} için ${formatEuro(neg.hijackRival.bidEuro)} teklif sundu! Transferi bitirmek için teklifi eşitleyin/artırın veya takas ekleyin.`
-      };
+      const eligibleRivals = getEligibleHijackRivals(state, p, baseFullAsk);
+      if (eligibleRivals.length > 0) {
+        const localRivals = eligibleRivals.filter((r) => r.country === state.countryId);
+        const rv = pick(localRivals.length && Math.random() < 0.55 ? localRivals : eligibleRivals);
+        const rawRivalBid = Math.round(((baseFullAsk * (hijackShield ? 1.06 : 1.14)) / 50000)) * 50000;
+        const maxClubCap = rv.maxBidEuro ? Math.min(Math.round((baseFullAsk * 1.24) / 50000) * 50000, rv.maxBidEuro) : Math.round((baseFullAsk * 1.24) / 50000) * 50000;
+        const bidEuro = Math.max(baseFullAsk, Math.min(Math.max(baseFullAsk, maxClubCap), Math.max(rawRivalBid, upfront + 250000)));
+        neg.hijackRival = {
+          chairmanName: rv.name,
+          clubName: rv.club,
+          tier: rv.tier || "continental",
+          bidEuro
+        };
+        pushSocialPost(state, {
+          handle: "@TransferSonDakika",
+          name: "Transfer Son Dakika 🚨",
+          tone: "warn",
+          text: `FLAŞ ÇALIM! ${rv.club} Başkanı ${rv.name}, ${p.name} için masaya ${formatEuro(neg.hijackRival.bidEuro)} ile girdi! #TransferÇalımı`
+        });
+        return {
+          clubAccepted: false,
+          hijacked: true,
+          hijackRival: neg.hijackRival,
+          clubPatience: neg.clubPatience ?? 100,
+          feedback: `🚨 TRANSFER ÇALIMI! ${rv.club} Başkanı ${rv.name}, ${p.name} için ${formatEuro(neg.hijackRival.bidEuro)} teklif sundu! Transferi bitirmek için teklifi eşitleyin/artırın veya takas ekleyin.`
+        };
+      }
     }
 
     const instDiscountFactor = instWeeks === 40 ? 0.88 : instWeeks === 20 ? 0.94 : 1.0;
@@ -1858,7 +1917,7 @@ window.GameEngine = (function () {
       // Başlangıçta bile bazı serbestlerin kulübü olsun, bazı kulüp oyuncuları boşa çıksın ki her kariyer farklı yaşasın!
       if (status === "free" && Math.random() < 0.25) {
         dynStatus = "club";
-        seller = pick(MID_BUYERS);
+        seller = pick(getRealisticBuyerPool(ovr, 0));
       } else if (status === "listed" && Math.random() < 0.18) {
         dynStatus = "free";
         seller = "Serbest Oyuncu";
@@ -1881,6 +1940,68 @@ window.GameEngine = (function () {
     });
 
     return pool;
+  }
+
+  function normalizePlayerKey(name) {
+    return String(name || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ı/g, "i").replace(/İ/g, "i")
+      .replace(/ø/g, "o").replace(/Ø/g, "o")
+      .replace(/ł/g, "l").replace(/Ł/g, "l")
+      .replace(/đ/g, "d").replace(/Đ/g, "d")
+      .replace(/ß/g, "ss")
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, " ");
+  }
+
+  /* Mevcut localStorage kayıtlarına yeni eklenen Transfermarkt oyuncularını tekil olarak senkronize eder */
+  function syncTransferDatabase(state) {
+    if (!state || !Array.isArray(state.transferPool)) return 0;
+    const seen = new Set();
+    const register = (p) => {
+      if (p?.name) seen.add(normalizePlayerKey(p.name));
+    };
+    (state.squad || []).forEach(register);
+    (state.loanedOutPlayers || []).forEach(register);
+    (state.transferPool || []).forEach(register);
+
+    const userClubName = state.clubs?.[state.userClubId]?.name || "";
+    let added = 0;
+
+    Object.entries(window.GAME_DATA?.realRosters || {}).forEach(([clubName, roster]) => {
+      if (clubName === userClubName) return;
+      (roster.players || []).forEach(([rawName, pos, age, ovr, pot]) => {
+        const name = String(rawName || "").trim();
+        const key = normalizePlayerKey(name);
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        const initStatus = age <= 20 && ovr <= 74 ? "loan" : "club";
+        state.transferPool.push(createPlayerObj({
+          name, pos, age, ovr, pot, tierLevel: 1,
+          sellerClub: clubName,
+          transferStatus: initStatus
+        }));
+        added++;
+      });
+    });
+
+    (window.GAME_DATA?.worldDatabase || []).forEach(([rawName, pos, age, ovr, pot, seller, status]) => {
+      const name = String(rawName || "").trim();
+      const key = normalizePlayerKey(name);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      const tierGuess = ovr >= 73 ? 1 : ovr >= 65 ? 2 : ovr >= 58 ? 3 : 4;
+      state.transferPool.push(createPlayerObj({
+        name, pos, age, ovr, pot, tierLevel: tierGuess,
+        sellerClub: seller,
+        transferStatus: status || "club"
+      }));
+      added++;
+    });
+
+    return added;
   }
 
   function getRealisticRecommendations(state) {
@@ -2004,7 +2125,7 @@ window.GameEngine = (function () {
     });
     if (!winStatus.isOpen) return false;
 
-    const buyerNames = ["Eyüpspor", "Göztepe", "Başakşehir FK", "Konyaspor", "Samsunspor", "SC Braga", "Rennes", "FC Kopenhag", "Al-Shabab", "AEK Atina", "Lecce", "Bologna FC", "VfB Stuttgart", "Real Betis"];
+    const userClubName = state.clubs?.[state.userClubId]?.name || "";
     const sdBoost = 1 + ((state.staff?.sportDirector?.ovr || 60) - 55) * 0.01;
     const rateScale = isDailyTick ? (winStatus.isDeadline ? 0.65 : 0.22) : 1.0;
     const windowEndDay = winStatus.windowType === "summer" ? SUMMER_WINDOW_END : WINTER_WINDOW_END;
@@ -2036,7 +2157,8 @@ window.GameEngine = (function () {
       const expDateLabel = formatDayOfSeason(state.year, expDay).shortDate;
 
       if (p.releaseClause > 0 && p.releaseClause <= p.value * 1.75 && (p.goals >= 5 || p.ovr >= 75) && Math.random() < 0.035 * rateScale) {
-        const buyer = pick(["SL Benfica", "Atalanta", "Eintracht Frankfurt", "Al-Hilal", "Sevilla FC", "Olympique Lyon"]);
+        const rcBuyers = getRealisticBuyerPool(p.ovr, p.releaseClause).filter((b) => b !== userClubName);
+        const buyer = pick(rcBuyers) || "Avrupa Kulübü";
         const offer = {
           id: "of_" + Math.random().toString(36).slice(2, 9),
           playerId: p.id,
@@ -2074,7 +2196,8 @@ window.GameEngine = (function () {
       if (Math.random() < prob) {
         const mult = p.askingType === "discount" ? 0.72 + Math.random() * 0.14 : p.askingType === "high" ? 1.12 + Math.random() * 0.16 : 0.88 + Math.random() * 0.20;
         const amount = Math.max(20000, Math.round((p.value * mult) / 5000) * 5000);
-        const buyer = pick(buyerNames);
+        const realisticBuyers = getRealisticBuyerPool(p.ovr, amount).filter((b) => b !== userClubName);
+        const buyer = pick(realisticBuyers) || "Avrupa Kulübü";
         const offer = {
           id: "of_" + Math.random().toString(36).slice(2, 9),
           playerId: p.id, playerName: p.name, buyerClub: buyer,
@@ -4177,6 +4300,13 @@ window.GameEngine = (function () {
     if (!Array.isArray(state.retiredJerseys)) state.retiredJerseys = [];
     assignMissingPlayerLegendFields(state);
 
+    /* Transfermarkt Oyuncu Havuzu Otomatik Senkronizasyonu (Mevcut Kayıtlar İçin) */
+    const dbStamp = Object.keys(window.GAME_DATA?.realRosters || {}).length * 1000 + (window.GAME_DATA?.worldDatabase || []).length;
+    if (Array.isArray(state.transferPool) && state.transferDbStamp !== dbStamp) {
+      syncTransferDatabase(state);
+      state.transferDbStamp = dbStamp;
+    }
+
     return state;
   }
 
@@ -5040,7 +5170,7 @@ window.GameEngine = (function () {
     if (!winStatus.isOpen) return { ok: false, msg: "Son Gün Canlı Masası yalnızca transfer tescil dönemi açıkken açılır!" };
     const clubOvr = state.clubs[state.userClubId]?.ovr || 72;
     const pool = (state.transferPool || [])
-      .filter((p) => p.transferStatus !== "free" && p.ovr >= clubOvr - 6 && p.ovr <= clubOvr + 9)
+      .filter((p) => p.transferStatus !== "free" && p.ovr >= clubOvr - 6 && p.ovr <= clubOvr + 5 && getPlayerTransferInterest(state, p).code !== "no")
       .sort(() => Math.random() - 0.5)
       .slice(0, 4);
     const deals = pool.map((p) => {
@@ -5089,15 +5219,17 @@ window.GameEngine = (function () {
     (desk.deals || []).forEach((d) => {
       if (!d.claimed && !d.gone && desk.hour >= d.expiresHour) {
         d.gone = true;
-        const rv = pick(window.GAME_DATA.rivalChairmen || [{ club: "Avrupa Devi" }]);
-        desk.ticker.unshift(`🚨 ${hStr} — KAÇIRDIK! ${rv.club}, ${d.player.name} (${d.player.ovr}) transferini son dakikada bitirdi!`);
+        const elig = getEligibleHijackRivals(state, d.player, d.flashPrice || d.player?.value || 0);
+        const fallbackClub = pick(getRealisticBuyerPool(d.player?.ovr || 75, d.flashPrice || d.player?.value || 0)) || "Avrupa Devi";
+        const buyerClub = elig.length ? pick(elig).club : fallbackClub;
+        desk.ticker.unshift(`🚨 ${hStr} — KAÇIRDIK! ${buyerClub}, ${d.player.name} (${d.player.ovr}) transferini son dakikada bitirdi!`);
       }
     });
     // Yeni bir panik fırsatı veya son dakika söylentisi düşer
     if (Math.random() < 0.65) {
       const clubOvr = state.clubs[state.userClubId]?.ovr || 72;
       const existingIds = new Set(desk.deals.map((x) => x.playerId));
-      const cand = pick((state.transferPool || []).filter((p) => !existingIds.has(p.id) && p.transferStatus !== "free" && p.ovr >= clubOvr - 4 && p.ovr <= clubOvr + 10));
+      const cand = pick((state.transferPool || []).filter((p) => !existingIds.has(p.id) && p.transferStatus !== "free" && p.ovr >= clubOvr - 4 && p.ovr <= clubOvr + 5 && getPlayerTransferInterest(state, p).code !== "no"));
       if (cand) {
         const disc = randInt(20, 32);
         const flashPrice = Math.max(50000, Math.round((cand.value * (1 - disc / 100)) / 50000) * 50000);
@@ -8276,6 +8408,9 @@ window.GameEngine = (function () {
     inductClubLegend,
     dismissLegendCandidate,
     buildTransferUniverse,
+    syncTransferDatabase,
+    getRealisticBuyerPool,
+    getEligibleHijackRivals,
     generateManagerCandidates,
     saveGame,
     loadGame

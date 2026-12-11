@@ -140,8 +140,263 @@ window.CartoonArt = (function () {
     "phil foden": ["pale", "buzz", "darkBrown", "none", null],
     "lautaro martínez": ["olive", "mohawk", "black", "goatee", null],
     "ousmane dembélé": ["dark", "buzz", "black", "moustache", null],
-    "viktor gyökeres": ["pale", "side_part", "blonde", "none", null]
+    "viktor gyökeres": ["pale", "side_part", "blonde", "none", null],
+
+    // Küresel Efsaneler & Suudi / MLS Yıldızları
+    "lionel messi": ["fair", "side_part", "darkBrown", "full", null],
+    "cristiano ronaldo": ["olive", "fade", "black", "none", null],
+    "neymar jr": ["tan", "mohawk", "black", "goatee", "tattoo_neck"],
+    "karim benzema": ["olive", "buzz", "black", "full", null],
+    "kevin de bruyne": ["pale", "side_part", "auburn", "stubble", null],
+    "luka modrić": ["pale", "headband_long", "blonde", "stubble", null],
+    "robert lewandowski": ["pale", "fade", "darkBrown", "stubble", null],
+    "antoine griezmann": ["fair", "curtain", "blonde", "stubble", null],
+    "sadio mané": ["dark", "fade", "black", "goatee", null],
+    "riyad mahrez": ["olive", "fade", "black", "full", null],
+    "aleksandar mitrović": ["fair", "buzz", "darkBrown", "stubble", null],
+    "sergej milinković-savić": ["fair", "side_part", "brown", "full", null],
+    "kalidou koulibaly": ["dark", "buzz", "black", "full", null],
+    "joão cancelo": ["olive", "fade", "black", "stubble", null],
+    "rúben neves": ["fair", "side_part", "darkBrown", "full", null],
+    "merih demiral": ["fair", "fade", "darkBrown", "full", null],
+    "luis suárez": ["olive", "side_part", "darkBrown", "stubble", null],
+    "sergio busquets": ["fair", "side_part", "darkBrown", "stubble", null],
+    "jordi alba": ["fair", "fade", "darkBrown", "stubble", null],
+    "ángel di maría": ["olive", "side_part", "darkBrown", "stubble", null],
+    "paul pogba": ["dark", "mohawk", "platinum", "goatee", null],
+    "ivan toney": ["brown", "buzz", "black", "goatee", null],
+    "moussa diaby": ["dark", "fade", "black", "none", null],
+    "malcom": ["tan", "fade", "black", "goatee", null],
+
+    // Premier League Yıldızları
+    "martin ødegaard": ["pale", "curtain", "blonde", "stubble", null],
+    "william saliba": ["dark", "fade", "black", "none", null],
+    "gabriel magalhães": ["brown", "buzz", "black", "goatee", null],
+    "david raya": ["fair", "fade", "darkBrown", "full", null],
+    "jurriën timber": ["brown", "fade", "black", "goatee", null],
+    "riccardo calafiori": ["fair", "headband_long", "darkBrown", "stubble", null],
+    "mikel merino": ["fair", "side_part", "darkBrown", "stubble", null],
+    "kai havertz": ["pale", "curtain", "brown", "none", null],
+    "gabriel martinelli": ["olive", "fade", "darkBrown", "none", null],
+    "ethan nwaneri": ["dark", "fade", "black", "none", null],
+    "myles lewis-skelly": ["dark", "braids", "black", "none", null],
+    "bruno fernandes": ["olive", "fade", "darkBrown", "full", null],
+    "kobbie mainoo": ["dark", "fade", "black", "none", null],
+    "alejandro garnacho": ["fair", "curtain", "blonde", "none", null],
+    "amad diallo": ["dark", "fade", "black", "none", null],
+    "leny yoro": ["brown", "afro", "black", "none", null],
+    "matthijs de ligt": ["pale", "side_part", "blonde", "none", null],
+    "lisandro martínez": ["olive", "fade", "darkBrown", "full", null],
+    "noussair mazraoui": ["olive", "fade", "black", "full", null],
+    "altay bayındır": ["fair", "fade", "darkBrown", "stubble", null],
+    "marcus rashford": ["dark", "fade", "black", "goatee", null],
+    "moisés caicedo": ["dark", "fade", "black", "none", null],
+    "enzo fernández": ["fair", "fade", "darkBrown", "stubble", "tattoo_neck"],
+    "estêvão willian": ["tan", "fade", "black", "none", null],
+    "pedro neto": ["olive", "fade", "darkBrown", "stubble", null],
+    "nicolas jackson": ["dark", "braids", "black", "goatee", null],
+    "reece james": ["brown", "fade", "black", "goatee", null],
+    "levi colwill": ["brown", "afro", "black", "none", null],
+    "marc cucurella": ["fair", "curls_long", "darkBrown", "stubble", null],
+    "malo gusto": ["brown", "braids", "black", "none", null],
+    "son heung-min": ["fair", "curtain", "black", "none", null],
+    "cristian romero": ["olive", "fade", "darkBrown", "stubble", null],
+    "micky van de ven": ["pale", "curtain", "blonde", "none", null],
+    "james maddison": ["pale", "fade", "brown", "stubble", null],
+    "dejan kulusevski": ["pale", "curtain", "auburn", "none", null],
+    "dominic solanke": ["brown", "fade", "black", "goatee", null],
+    "pedro porro": ["fair", "fade", "darkBrown", "stubble", null],
+    "guglielmo vicario": ["fair", "side_part", "darkBrown", "stubble", null],
+    "brennan johnson": ["tan", "fade", "black", "none", null],
+    "lucas bergvall": ["pale", "curtain", "platinum", "none", null],
+    "archie gray": ["pale", "curtain", "brown", "none", null],
+    "sandro tonali": ["fair", "headband_long", "darkBrown", "stubble", null],
+    "bruno guimarães": ["olive", "fade", "darkBrown", "stubble", null],
+    "anthony gordon": ["pale", "curtain", "blonde", "none", null],
+    "joelinton": ["brown", "buzz", "black", "goatee", null],
+    "sven botman": ["pale", "side_part", "brown", "stubble", null],
+    "tino livramento": ["fair", "curtain", "darkBrown", "none", null],
+    "ollie watkins": ["brown", "fade", "black", "goatee", null],
+    "morgan rogers": ["brown", "fade", "black", "none", null],
+    "emiliano martínez": ["olive", "fade", "darkBrown", "stubble", null],
+    "youri tielemans": ["brown", "buzz", "black", "goatee", null],
+    "amadou onana": ["dark", "braids", "black", "goatee", null],
+    "ezri konsa": ["brown", "fade", "black", "goatee", null],
+    "eberechi eze": ["dark", "braids", "black", "goatee", null],
+    "marc guéhi": ["dark", "buzz", "black", "goatee", null],
+    "adam wharton": ["pale", "curtain", "brown", "none", null],
+    "jean-philippe mateta": ["dark", "buzz", "black", "full", null],
+    "jarrod bowen": ["pale", "side_part", "brown", "stubble", null],
+    "mohammed kudus": ["dark", "fade", "black", "goatee", null],
+    "lucas paquetá": ["olive", "fade", "darkBrown", "stubble", null],
+    "kaoru mitoma": ["fair", "curtain", "black", "none", null],
+    "carlos baleba": ["dark", "fade", "black", "none", null],
+    "joão pedro": ["tan", "fade", "black", "goatee", null],
+    "yankuba minteh": ["dark", "braids", "black", "none", null],
+    "bryan mbeumo": ["dark", "bald", "black", "full", null],
+    "yoane wissa": ["dark", "mohawk", "black", "goatee", null],
+    "antoine semenyo": ["dark", "braids", "black", "goatee", null],
+    "milos kerkez": ["pale", "fade", "brown", "none", null],
+    "morgan gibbs-white": ["brown", "afro", "black", "goatee", null],
+    "murillo": ["tan", "fade", "black", "goatee", null],
+    "nikola milenković": ["fair", "buzz", "darkBrown", "stubble", null],
+    "antonee robinson": ["brown", "fade", "black", "goatee", null],
+    "jack grealish": ["fair", "headband_long", "darkBrown", "stubble", null],
+    "jadon sancho": ["brown", "fade", "black", "goatee", null],
+    "jordan pickford": ["pale", "side_part", "blonde", "none", null],
+    "jarrad branthwaite": ["pale", "curtain", "brown", "none", null],
+    "joško gvardiol": ["fair", "fade", "darkBrown", "full", null],
+    "savinho": ["tan", "fade", "black", "none", null],
+
+    // La Liga Yıldızları
+    "julián álvarez": ["fair", "curtain", "darkBrown", "none", null],
+    "jan oblak": ["pale", "side_part", "darkBrown", "full", null],
+    "rodrigo de paul": ["olive", "fade", "darkBrown", "full", "tattoo_neck"],
+    "conor gallagher": ["pale", "curtain", "blonde", "none", null],
+    "robin le normand": ["fair", "fade", "brown", "stubble", null],
+    "alexander sørloth": ["pale", "side_part", "blonde", "stubble", null],
+    "pablo barrios": ["fair", "curtain", "darkBrown", "none", null],
+    "giuliano simeone": ["fair", "curtain", "darkBrown", "none", null],
+    "nico williams": ["dark", "braids", "black", "none", null],
+    "unai simón": ["fair", "fade", "darkBrown", "stubble", null],
+    "oihan sancet": ["fair", "curtain", "darkBrown", "stubble", null],
+    "dani vivian": ["fair", "side_part", "darkBrown", "full", null],
+    "iñaki williams": ["dark", "fade", "black", "goatee", null],
+    "martín zubimendi": ["fair", "curtain", "darkBrown", "stubble", null],
+    "takefusa kubo": ["fair", "curtain", "black", "none", null],
+    "mikel oyarzabal": ["fair", "side_part", "darkBrown", "stubble", null],
+    "álex remiro": ["fair", "fade", "darkBrown", "full", null],
+    "álex baena": ["fair", "fade", "darkBrown", "stubble", null],
+    "yeremy pino": ["olive", "fade", "black", "none", null],
+    "ayoze pérez": ["olive", "fade", "darkBrown", "full", null],
+    "isco": ["olive", "side_part", "darkBrown", "full", null],
+    "antony": ["tan", "fade", "black", "stubble", "tattoo_neck"],
+    "giovani lo celso": ["olive", "fade", "darkBrown", "stubble", null],
+    "johnny cardoso": ["olive", "fade", "darkBrown", "none", null],
+    "dodi lukébakio": ["dark", "braids", "black", "goatee", null],
+    "loïc badé": ["dark", "fade", "black", "goatee", null],
+    "javi guerra": ["fair", "curtain", "darkBrown", "none", null],
+    "cristhian mosquera": ["dark", "fade", "black", "none", null],
+    "miguel gutiérrez": ["fair", "curtain", "darkBrown", "none", null],
+    "viktor tsygankov": ["pale", "side_part", "brown", "stubble", null],
+    "bryan zaragoza": ["olive", "fade", "black", "none", null],
+    "iago aspas": ["fair", "side_part", "darkBrown", "full", null],
+
+    // Bundesliga Yıldızları
+    "gregor kobel": ["pale", "side_part", "brown", "stubble", null],
+    "serhou guirassy": ["dark", "buzz", "black", "goatee", null],
+    "karim adeyemi": ["brown", "afro", "black", "none", null],
+    "nico schlotterbeck": ["pale", "side_part", "blonde", "stubble", null],
+    "julian brandt": ["pale", "curtain", "blonde", "none", null],
+    "jamie gittens": ["brown", "braids", "black", "none", null],
+    "felix nmecha": ["brown", "fade", "black", "goatee", null],
+    "maximilian beier": ["pale", "curtain", "blonde", "none", null],
+    "granit xhaka": ["fair", "fade", "darkBrown", "full", null],
+    "álex grimaldo": ["fair", "fade", "darkBrown", "stubble", null],
+    "jonathan tah": ["brown", "buzz", "black", "goatee", null],
+    "piero hincapié": ["tan", "fade", "black", "none", null],
+    "patrik schick": ["pale", "side_part", "brown", "stubble", null],
+    "victor boniface": ["dark", "fade", "black", "goatee", null],
+    "exequiel palacios": ["olive", "fade", "black", "stubble", null],
+    "xavi simons": ["brown", "braids", "black", "none", null],
+    "benjamin šeško": ["fair", "curtain", "darkBrown", "none", null],
+    "loïs openda": ["dark", "fade", "black", "goatee", null],
+    "castello lukeba": ["dark", "fade", "black", "none", null],
+    "david raum": ["pale", "side_part", "blonde", "stubble", null],
+    "hugo ekitike": ["brown", "braids", "black", "none", null],
+    "hugo larsson": ["pale", "curtain", "blonde", "none", null],
+    "angelo stiller": ["pale", "curtain", "brown", "none", null],
+    "nick woltemade": ["pale", "curtain", "brown", "moustache", null],
+    "enzo millot": ["tan", "fade", "black", "none", null],
+    "deniz undav": ["olive", "fade", "black", "full", null],
+    "atakan karazor": ["olive", "fade", "black", "full", null],
+    "ozan kabak": ["fair", "fade", "darkBrown", "stubble", null],
+    "kingsley coman": ["dark", "fade", "black", "goatee", null],
+    "leon goretzka": ["pale", "side_part", "brown", "stubble", null],
+    "min-jae kim": ["fair", "fade", "black", "none", null],
+    "alphonso davies": ["dark", "braids", "black", "goatee", null],
+
+    // Serie A, Ligue 1 & Avrupa Yıldızları
+    "khvicha kvaratskhelia": ["fair", "curtain", "darkBrown", "full", null],
+    "vitinha": ["olive", "fade", "darkBrown", "stubble", null],
+    "joão neves": ["fair", "curtain", "darkBrown", "none", null],
+    "alessandro bastoni": ["fair", "side_part", "brown", "stubble", null],
+    "rafael leão": ["dark", "braids", "black", "goatee", null],
+    "ademola lookman": ["dark", "braids", "black", "goatee", null],
+    "mateo retegui": ["olive", "fade", "darkBrown", "stubble", null],
+    "éderson silva": ["tan", "buzz", "black", "goatee", null],
+    "charles de ketelaere": ["pale", "curtain", "blonde", "none", null],
+    "paulo dybala": ["fair", "fade", "darkBrown", "stubble", null],
+    "artem dovbyk": ["pale", "buzz", "brown", "full", null],
+    "matías soulé": ["fair", "curtain", "darkBrown", "none", null],
+    "manu koné": ["dark", "braids", "black", "goatee", null],
+    "moise kean": ["dark", "braids", "black", "goatee", null],
+    "david de gea": ["pale", "side_part", "brown", "full", null],
+    "riccardo orsolini": ["fair", "fade", "darkBrown", "full", null],
+    "dušan vlahović": ["fair", "curtain", "darkBrown", "stubble", null],
+    "federico chiesa": ["fair", "fade", "darkBrown", "stubble", null],
+    "christian pulisic": ["fair", "curtain", "brown", "full", null],
+    "weston mckennie": ["brown", "afro", "black", "goatee", null],
+    "santiago giménez": ["olive", "fade", "darkBrown", "stubble", null],
+    "maghnes akliouche": ["olive", "curtain", "darkBrown", "none", null],
+    "eliesse ben seghir": ["olive", "curtain", "black", "none", null],
+    "denis zakaria": ["dark", "fade", "black", "goatee", null],
+    "jonathan david": ["dark", "braids", "black", "goatee", null],
+    "edon zhegrova": ["fair", "fade", "darkBrown", "stubble", null],
+    "rayan cherki": ["olive", "fade", "black", "stubble", null],
+    "andrey santos": ["tan", "fade", "black", "none", null],
+    "emanuel emegha": ["dark", "braids", "black", "none", null],
+
+    // Süper Lig, Türk İkonları & Dünya Wonderkidleri
+    "mauro icardi": ["fair", "fade", "darkBrown", "full", "tattoo_neck"],
+    "edin džeko": ["fair", "side_part", "darkBrown", "stubble", null],
+    "dušan tadić": ["fair", "fade", "darkBrown", "stubble", null],
+    "ciro immobile": ["fair", "fade", "brown", "full", null],
+    "rafa silva": ["fair", "fade", "darkBrown", "full", null],
+    "çağlar söyüncü": ["fair", "curls_long", "darkBrown", "stubble", null],
+    "mert müldür": ["fair", "fade", "darkBrown", "stubble", null],
+    "krzysztof piątek": ["pale", "fade", "brown", "stubble", null],
+    "rômulo cardoso": ["tan", "fade", "black", "none", null],
+    "berke özer": ["fair", "fade", "darkBrown", "stubble", null],
+    "yusuf sarı": ["fair", "fade", "darkBrown", "stubble", null],
+    "deniz türüç": ["olive", "fade", "black", "full", null],
+    "mame thiam": ["dark", "buzz", "black", "goatee", null],
+    "cengiz ünder": ["fair", "fade", "darkBrown", "stubble", null],
+    "emre mor": ["fair", "fade", "darkBrown", "stubble", null],
+    "sergio ramos": ["olive", "side_part", "darkBrown", "full", "tattoo_neck"],
+    "hakim ziyech": ["olive", "fade", "black", "full", null],
+    "memphis depay": ["brown", "headband_long", "black", "goatee", "tattoo_neck"],
+    "morten hjulmand": ["pale", "side_part", "blonde", "stubble", null],
+    "antónio silva": ["fair", "curtain", "darkBrown", "none", null],
+    "dávid hancko": ["pale", "side_part", "brown", "stubble", null],
+    "johan bakayoko": ["dark", "braids", "black", "none", null],
+    "claudio echeverri": ["olive", "curtain", "black", "none", null],
+    "kendry páez": ["tan", "fade", "black", "none", null],
+    "vitor roque": ["tan", "fade", "black", "none", null],
+    "nico paz": ["fair", "curtain", "darkBrown", "none", null],
+    "samu aghehowa": ["dark", "fade", "black", "none", null],
+    "geovany quenda": ["dark", "braids", "black", "none", null],
+    "rodrigo mora": ["fair", "curtain", "darkBrown", "none", null]
   };
+
+  function foldAvatarKey(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ø/g, "o").replace(/Ø/g, "o")
+      .replace(/ł/g, "l").replace(/Ł/g, "l")
+      .replace(/đ/g, "d").replace(/Đ/g, "d")
+      .replace(/ı/g, "i").replace(/İ/g, "i")
+      .replace(/ß/g, "ss")
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, " ");
+  }
+
+  const LIKENESS_FOLDED = {};
+  Object.keys(LIKENESS_DB).forEach((k) => {
+    LIKENESS_FOLDED[foldAvatarKey(k)] = LIKENESS_DB[k];
+  });
 
   function hashNameOnly(name) {
     let h = 2166136261;
@@ -271,8 +526,9 @@ window.CartoonArt = (function () {
   function resolveTraitProfile(person) {
     const cleanName = String(person?.name || "Futbolcu").trim();
     const key = cleanName.toLowerCase();
-    if (LIKENESS_DB[key]) {
-      const [sKey, hStyle, hColKey, bStyle, special] = LIKENESS_DB[key];
+    const matched = LIKENESS_DB[key] || LIKENESS_FOLDED[foldAvatarKey(cleanName)];
+    if (matched) {
+      const [sKey, hStyle, hColKey, bStyle, special] = matched;
       return {
         skin: SKIN[sKey] || SKIN.fair,
         hairStyle: hStyle,
@@ -287,25 +543,51 @@ window.CartoonArt = (function () {
     const age = person?.age || 25;
     const isStaff = !!person?.isStaff;
 
-    // İsim karakteristiğine göre akıllı ama %100 sabit görünüm
+    // İsim karakteristiğine göre gerçekçi, doğal ve %100 sabit görünüm
     const isTrStyle = /[ğüşıöçĞÜŞİÖÇ]/.test(cleanName);
+    const isNordicStyle = /[øåæØÅÆ]/.test(cleanName);
     const skinKey = isTrStyle
       ? ["fair", "olive", "fair", "pale"][seed % 4]
-      : SKIN_KEYS[seed % SKIN_KEYS.length];
+      : isNordicStyle
+        ? ["pale", "fair", "pale", "fair"][seed % 4]
+        : SKIN_KEYS[seed % SKIN_KEYS.length];
 
-    const styles = isStaff
-      ? ["side_part", "silver_coach", "buzz", "bald", "side_part"]
-      : ["fade", "side_part", "curtain", "buzz", "afro", "curls_long", "mohawk", "headband_long"];
-    const hairStyle = styles[(seed >> 3) % styles.length];
+    let hairStyle;
+    if (isStaff) {
+      const staffStyles = ["side_part", "silver_coach", "buzz", "bald", "side_part"];
+      hairStyle = staffStyles[(seed >> 3) % staffStyles.length];
+    } else if (skinKey === "dark" || skinKey === "brown") {
+      const darkStyles = ["fade", "buzz", "afro", "braids", "fade", "mohawk"];
+      hairStyle = darkStyles[(seed >> 3) % darkStyles.length];
+    } else if (skinKey === "pale") {
+      const paleStyles = ["side_part", "fade", "curtain", "buzz", "headband_long", "side_part"];
+      hairStyle = paleStyles[(seed >> 3) % paleStyles.length];
+    } else {
+      const midStyles = ["fade", "side_part", "curtain", "buzz", "curls_long", "fade"];
+      hairStyle = midStyles[(seed >> 3) % midStyles.length];
+    }
 
-    const hairKeys = age >= 47
-      ? ["silver", "grey", "darkBrown"]
-      : ["black", "darkBrown", "brown", "chestnut", "blonde"];
+    let hairKeys;
+    if (age >= 47) {
+      hairKeys = ["silver", "grey", "darkBrown"];
+    } else if (skinKey === "dark" || skinKey === "brown") {
+      hairKeys = ["black", "black", "darkBrown", "black"];
+    } else if (skinKey === "pale") {
+      hairKeys = isNordicStyle
+        ? ["blonde", "brown", "blonde", "darkBrown"]
+        : ["brown", "darkBrown", "blonde", "chestnut", "auburn"];
+    } else if (skinKey === "tan" || skinKey === "olive") {
+      hairKeys = ["black", "darkBrown", "darkBrown", "brown"];
+    } else {
+      hairKeys = ["darkBrown", "brown", "black", "chestnut", "blonde"];
+    }
     const hairColor = HAIR[hairKeys[(seed >> 6) % hairKeys.length]];
 
-    const beards = age < 19
+    const beards = age <= 19
       ? ["none"]
-      : ["none", "stubble", "full", "goatee", "stubble"];
+      : age <= 21
+        ? ["none", "none", "stubble"]
+        : ["none", "stubble", "full", "goatee", "stubble"];
     const beardStyle = beards[(seed >> 9) % beards.length];
 
     return {
@@ -456,6 +738,8 @@ window.CartoonArt = (function () {
 
   return {
     renderPlayerAvatar,
-    renderAdvisorAvatar
+    renderAdvisorAvatar,
+    resolveTraitProfile,
+    getLikenessCount: () => Object.keys(LIKENESS_DB).length
   };
 })();

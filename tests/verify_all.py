@@ -662,12 +662,51 @@ def run():
         page.wait_for_timeout(180)
         leg_txt = page.text_content("#club-legends-card") or ""
         assert "Lefter Efsane" in leg_txt and "#10 EMEKLİ" in leg_txt and "+%1.5 Forma Geliri" in leg_txt and "NaN" not in leg_txt, f"EVO-007 UI card mismatch: {leg_txt}"
-        print("QA 13/13 PASS: EVO-007 Kulüp Efsaneleri & Forma Numarası Emekliliği (+%1.5 bonus & #10 EMEKLİ) doğrulandı.")
+        print("QA 13/14 PASS: EVO-007 Kulüp Efsaneleri & Forma Numarası Emekliliği (+%1.5 bonus & #10 EMEKLİ) doğrulandı.")
+
+        # CHECK 14: Expanded Transfermarkt DB, Accent-Insensitive Search, Star Avatars & Realistic Market Tiers
+        page.click('[data-nav="transfers"]')
+        page.wait_for_selector('[data-sub-tr="search"]', timeout=10000)
+        page.click('[data-sub-tr="search"]')
+        page.wait_for_selector("#inp-tr-query", timeout=10000)
+
+        page.fill("#inp-tr-query", "mbappe")
+        page.wait_for_timeout(150)
+        mbappe_txt = page.text_content(".list-stack") or ""
+        assert "Kylian Mbappé" in mbappe_txt, f"Accent-insensitive search 'mbappe' missed Kylian Mbappé: {mbappe_txt[:200]}"
+
+        page.fill("#inp-tr-query", "odegaard")
+        page.wait_for_timeout(150)
+        ode_txt = page.text_content(".list-stack") or ""
+        assert "Martin Ødegaard" in ode_txt, f"Accent-insensitive search 'odegaard' missed Martin Ødegaard: {ode_txt[:200]}"
+
+        page.fill("#inp-tr-query", "messi")
+        page.wait_for_timeout(150)
+        messi_txt = page.text_content(".list-stack") or ""
+        assert "Lionel Messi" in messi_txt, f"Expanded DB search 'messi' missed Lionel Messi: {messi_txt[:200]}"
+        assert page.locator(".list-stack svg").count() >= 1, "Expected rendered SVG caricature avatar for Lionel Messi"
+
+        tier_check = page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            const mb = s.transferPool.find(p => p.name === 'Kylian Mbappé');
+            const elig = mb ? window.GameEngine.getEligibleHijackRivals(s, mb, Math.max(mb.askingPrice || 0, 160000000)) : [];
+            return {
+                poolCount: s.transferPool.length,
+                likenessCount: window.CartoonArt.getLikenessCount(),
+                mbFound: Boolean(mb),
+                eligCount: elig.length,
+                allSuperElite: elig.length > 0 && elig.every(r => r.tier === 'super_elite'),
+                hasBasaksehir: elig.some(r => r.club.includes('Başakşehir'))
+            };
+        }""")
+        assert tier_check["poolCount"] >= 750 and tier_check["likenessCount"] >= 260, f"DB/Avatar counts too low: {tier_check}"
+        assert tier_check["mbFound"] and tier_check["allSuperElite"] and not tier_check["hasBasaksehir"], f"Unrealistic hijack rivals for Mbappé: {tier_check}"
+        print(f"QA 14/14 PASS: Transfermarkt {tier_check['poolCount']} oyuncu araması (mbappe/odegaard/messi), {tier_check['likenessCount']} yıldız karikatürü ve gerçekçi çalım kademesi doğrulandı.")
 
         browser.close()
 
     assert len(errors) == 0, f"Runtime errors detected: {errors}"
-    print("\n✅ ALL 13/13 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
+    print("\n✅ ALL 14/14 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
 
 
 if __name__ == "__main__":

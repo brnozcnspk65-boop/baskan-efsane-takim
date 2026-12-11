@@ -447,7 +447,70 @@ function main() {
   assertFiniteNumbers(st7, "Post-EVO007");
   console.log("BALANCE-10 PASS: EVO-007 Kulüp Efsaneleri & Forma Emekliliği (geriye dönük uyum, %1.5-%9 bonus tavanı, çakışmasız forma) doğrulandı.");
 
-  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION & V16/V17 EVO-001..007 TESTS PASSED!");
+  // 11. Transfermarkt Genişletilmiş Veritabanı, Sabit Karikatürler & Gerçekçi Transfer Piyasası Kademeleri
+  const C = sandbox.CartoonArt;
+  assert.ok(C, "CartoonArt yüklenemedi!");
+  assert.ok(C.getLikenessCount() >= 260, `En az 260 yıldız karikatür profili bekleniyordu, bulunan: ${C.getLikenessCount()}`);
+
+  const st11 = E.buildNewGameState({ countryId: "TR", clubId: "TR_1_0", chairmanName: "Şevder Yiğit" });
+  assert.ok(st11.transferPool.length >= 750, `Genişletilmiş transfer havuzu >= 750 bekleniyordu, bulunan: ${st11.transferPool.length}`);
+  const expectedStars = [
+    "Kylian Mbappé", "Lionel Messi", "Cristiano Ronaldo", "Martin Ødegaard",
+    "Kevin De Bruyne", "Bruno Fernandes", "Merih Demiral", "Yusuf Sarı"
+  ];
+  for (const starName of expectedStars) {
+    assert.ok(
+      st11.transferPool.some((p) => p.name === starName) || st11.squad.some((p) => p.name === starName),
+      `Transfermarkt oyuncusu havuzda bulunamadı: ${starName}`
+    );
+  }
+
+  // Eski kayıtlara otomatik senkronizasyon (syncTransferDatabase)
+  const beforeLen = st11.transferPool.length;
+  st11.transferPool = st11.transferPool.filter((p) => p.name !== "Lionel Messi" && p.name !== "Martin Ødegaard");
+  delete st11.transferDbStamp;
+  E.ensureV12Fields(st11);
+  assert.equal(st11.transferPool.some((p) => p.name === "Lionel Messi"), true, "syncTransferDatabase Lionel Messi'yi eski kayda eklemeli");
+  assert.equal(st11.transferPool.some((p) => p.name === "Martin Ødegaard"), true, "syncTransferDatabase Martin Ødegaard'ı eski kayda eklemeli");
+  assert.equal(st11.transferPool.length, beforeLen, "syncTransferDatabase mükerrer kayıt oluşturmamalı");
+
+  // Gerçekçi Transfer Çalımı & Alıcı Kademesi (Başakşehir FK asla Kylian Mbappé için çalıma giremez!)
+  const mbappe = st11.transferPool.find((p) => p.name === "Kylian Mbappé");
+  assert.ok(mbappe && mbappe.ovr >= 90, "Kylian Mbappé havuzda OVR >= 90 olmalı");
+  const mbappeHijackers = E.getEligibleHijackRivals(st11, mbappe, Math.max(mbappe.askingPrice, 160000000));
+  assert.ok(mbappeHijackers.length >= 3, "Mbappé için en az 3 süper elit rakip kulüp bulunmalı");
+  const forbiddenForMbappe = ["Başakşehir FK", "Göztepe", "Eyüpspor", "Trabzonspor", "Galatasaray", "Fenerbahçe", "Beşiktaş", "SL Benfica", "Sporting CP"];
+  for (const rv of mbappeHijackers) {
+    assert.equal(rv.tier, "super_elite", `Mbappé çalımına sadece super_elite girebilir, gelen: ${rv.club} (${rv.tier})`);
+    assert.equal(forbiddenForMbappe.includes(rv.club), false, `${rv.club} asla Mbappé transfer çalımına girememeli!`);
+  }
+  const mbappeBuyers = E.getRealisticBuyerPool(mbappe.ovr, 160000000);
+  assert.equal(mbappeBuyers.includes("Başakşehir FK"), false, "Başakşehir FK 91 OVR/160M€ alıcı havuzunda olamaz");
+  assert.equal(mbappeBuyers.includes("Galatasaray"), false, "Galatasaray 91 OVR/160M€ alıcı havuzunda olamaz");
+
+  const midPlayer = { name: "Test Orta Seviye", ovr: 73, value: 3000000, askingPrice: 3500000, sellerClub: "Samsunspor" };
+  const midHijackers = E.getEligibleHijackRivals(st11, midPlayer, 3500000);
+  assert.ok(midHijackers.some((r) => r.club === "Başakşehir FK"), "Başakşehir FK 73 OVR / 3.5M€ oyuncu için çalıma girebilmeli");
+  assert.equal(midHijackers.some((r) => r.tier === "super_elite"), false, "Real Madrid 73 OVR / 3.5M€ oyuncu için çalıma girmemeli");
+  const lowBuyers = E.getRealisticBuyerPool(71, 2500000);
+  assert.ok(lowBuyers.includes("Başakşehir FK"), "Başakşehir FK 71 OVR oyuncu alıcı havuzunda olmalı");
+  assert.equal(lowBuyers.includes("Real Madrid"), false, "Real Madrid 71 OVR oyuncu alıcı havuzunda olmamalı");
+
+  // Sabit & Gerçekçi Karikatür Doğrulaması (Aksansız eşleşme + Determinizm)
+  const profOde1 = C.resolveTraitProfile({ name: "Martin Ødegaard", age: 27 });
+  const profOde2 = C.resolveTraitProfile({ name: "martin odegaard", age: 27 });
+  assert.deepEqual(profOde1.skin, profOde2.skin, "Ødegaard aksansız aramada aynı ten profilini vermeli");
+  assert.equal(profOde1.hairStyle, profOde2.hairStyle, "Ødegaard aksansız aramada aynı saç stilini vermeli");
+  const profMba1 = C.resolveTraitProfile({ name: "Kylian Mbappé", age: 27 });
+  const profMba2 = C.resolveTraitProfile({ name: "kylian mbappe", age: 27 });
+  assert.equal(profMba1.hairColor, profMba2.hairColor, "Mbappé aksansız aramada aynı saç rengini vermeli");
+  for (const sampleName of ["Lionel Messi", "Cristiano Ronaldo", "Kylian Mbappé", "Martin Ødegaard", "Kevin De Bruyne", "Örnek Genç Yetenek"]) {
+    const svg = C.renderPlayerAvatar({ name: sampleName, age: 25, morale: 80 }, { primary: "#a90432", secondary: "#fdb912" }, 48);
+    assert.ok(svg.includes("<svg") && !svg.includes("NaN") && !svg.includes("undefined"), `Geçersiz avatar SVG: ${sampleName}`);
+  }
+  console.log(`BALANCE-11 PASS: Transfermarkt ${st11.transferPool.length} oyuncu havuzu, ${C.getLikenessCount()} yıldız karikatürü ve gerçekçi kademeli transfer piyasası doğrulandı.`);
+
+  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION, V16/V17 EVO-001..007 & REALISTIC MARKET TESTS PASSED!");
 }
 
 main();
