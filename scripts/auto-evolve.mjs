@@ -214,7 +214,7 @@ function buildAgentPrompt(task, failureFeedback = "") {
 
 function invokeAgentCli(agentName, prompt) {
   const runners = {
-    gemini: { cmd: "gemini", args: ["--yolo", "-p", prompt] },
+    gemini: { cmd: "gemini", args: ["--yolo", "--skip-trust", "-p", prompt] },
     claude: { cmd: "claude", args: ["-p", prompt, "--dangerously-skip-permissions", "--allowedTools", "Edit,Write,Read,Bash"] },
     codex: { cmd: "codex", args: ["exec", "--full-auto", prompt] }
   };
@@ -226,7 +226,12 @@ function invokeAgentCli(agentName, prompt) {
     throw new Error(`'${cfg.cmd}' CLI sistemde bulunamadı. Kurup tekrar deneyin veya --agent=gemini|claude|codex seçin.`);
   }
   console.log(`🤖 Ajan başlatılıyor: ${cfg.cmd} (${agentName}) ...`);
-  const res = spawnSync(cfg.cmd, cfg.args, { cwd: projectRoot, encoding: "utf8", stdio: "inherit" });
+  const res = spawnSync(cfg.cmd, cfg.args, {
+    cwd: projectRoot,
+    encoding: "utf8",
+    stdio: "inherit",
+    env: { ...process.env, GEMINI_CLI_TRUST_WORKSPACE: "true" }
+  });
   return res.status === 0;
 }
 
