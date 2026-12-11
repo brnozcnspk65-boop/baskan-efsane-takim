@@ -1,18 +1,20 @@
-name: Oyuncu İsteği → Anında Otonom Geliştirme
+name: Oyuncu İsteği — Anında Otonom Geliştirme
 
 on:
   issues:
     types: [opened, labeled]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Yeniden çalıştırılacak Issue numarası (örn: 1)"
+        required: true
+        type: string
 
 permissions:
   contents: write
   issues: write
   pages: write
   id-token: write
-
-concurrency:
-  group: "player-request-evolve"
-  cancel-in-progress: false
 
 jobs:
   authorize:
@@ -21,18 +23,26 @@ jobs:
     outputs:
       allowed: ${{ steps.check.outputs.allowed }}
       reason: ${{ steps.check.outputs.reason }}
+      issue_number: ${{ steps.check.outputs.issue_number }}
+      issue_author: ${{ steps.check.outputs.issue_author }}
+      issue_title: ${{ steps.check.outputs.issue_title }}
     steps:
       - uses: actions/checkout@v4
 
       - name: İzinli Oyuncu, Özel Başkan Adı İmzası veya Sahip Onayı Doğrula
         id: check
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
           EVENT_ACTION: ${{ github.event.action }}
+          DISPATCH_ISSUE: ${{ github.event.inputs.issue_number }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ACTOR: ${{ github.actor }}
           REPO_OWNER: ${{ github.repository_owner }}
+          REPO_FULL: ${{ github.repository }}
           ADDED_LABEL: ${{ github.event.label.name }}
           ISSUE_LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
           EXTRA_TRUSTED: ${{ vars.TRUSTED_TESTERS }}
@@ -41,6 +51,7 @@ jobs:
           node -e '
             const fs = require("fs");
             const crypto = require("crypto");
+            const { execFileSync } = require("child_process");
 
             function normalizeKey(str) {
               return String(str || "")
@@ -75,6 +86,27 @@ jobs:
               return false;
             }
 
+            let issueNum = process.env.ISSUE_NUMBER || "";
+            let author = process.env.ISSUE_AUTHOR || "";
+            let title = process.env.ISSUE_TITLE || "";
+            let body = process.env.ISSUE_BODY || "";
+            let labels = [];
+            try { labels = JSON.parse(process.env.ISSUE_LABELS || "[]").map((l) => String(l).toLowerCase()); } catch {}
+
+            if (process.env.EVENT_NAME === "workflow_dispatch" && process.env.DISPATCH_ISSUE) {
+              issueNum = String(process.env.DISPATCH_ISSUE).trim();
+              const rawJson = execFileSync(
+                "gh",
+                ["issue", "view", issueNum, "-R", process.env.REPO_FULL, "--json", "number,title,body,author,labels"],
+                { encoding: "utf8" }
+              );
+              const parsed = JSON.parse(rawJson);
+              author = parsed.author?.login || "tester";
+              title = parsed.title || "";
+              body = parsed.body || "";
+              labels = (parsed.labels || []).map((l) => String(l.name || "").toLowerCase());
+            }
+
             let trusted = [];
             try {
               const cfg = JSON.parse(fs.readFileSync(".github/trusted-testers.json", "utf8"));
@@ -84,13 +116,11 @@ jobs:
               trusted.push(...process.env.EXTRA_TRUSTED.split(/[\s,;]+/).filter(Boolean));
             }
             const trustedSet = new Set(trusted.map((u) => String(u).trim().toLowerCase()));
-            const author = String(process.env.ISSUE_AUTHOR || "").trim().toLowerCase();
-            const actor = String(process.env.ACTOR || "").trim().toLowerCase();
-            const owner = String(process.env.REPO_OWNER || "").trim().toLowerCase();
+            const authorLow = String(author).trim().toLowerCase();
+            const actorLow = String(process.env.ACTOR || "").trim().toLowerCase();
+            const ownerLow = String(process.env.REPO_OWNER || "").trim().toLowerCase();
             const action = process.env.EVENT_ACTION;
             const addedLabel = String(process.env.ADDED_LABEL || "").trim().toLowerCase();
-            let labels = [];
-            try { labels = JSON.parse(process.env.ISSUE_LABELS || "[]").map((l) => String(l).toLowerCase()); } catch {}
 
             let allowed = false;
             let reason = "skip";
@@ -98,19 +128,27 @@ jobs:
             if (labels.includes("otonom-tamamlandi") || labels.includes("skip-auto")) {
               allowed = false;
               reason = "already_handled";
-            } else if (action === "opened" && trustedSet.has(author)) {
+            } else if (process.env.EVENT_NAME === "workflow_dispatch" && actorLow === ownerLow) {
+              const sigOk = hasValidChairmanSignature(title, body, process.env.TRUSTED_PLAYER_NAMES);
+              allowed = true;
+              reason = sigOk ? "dispatch_verified_chairman_signature" : "dispatch_by_owner";
+            } else if (action === "opened" && trustedSet.has(authorLow)) {
               allowed = true;
               reason = "trusted_tester_opened";
-            } else if (action === "opened" && hasValidChairmanSignature(process.env.ISSUE_TITLE, process.env.ISSUE_BODY, process.env.TRUSTED_PLAYER_NAMES)) {
+            } else if (action === "opened" && hasValidChairmanSignature(title, body, process.env.TRUSTED_PLAYER_NAMES)) {
               allowed = true;
               reason = "trusted_chairman_signature";
-            } else if (action === "labeled" && addedLabel === "otonom-yap" && actor === owner) {
+            } else if (action === "labeled" && addedLabel === "otonom-yap" && actorLow === ownerLow) {
               allowed = true;
               reason = "owner_approved_label";
             }
 
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `allowed=${allowed}\nreason=${reason}\n`);
-            console.log("Authorization result:", { allowed, reason, action, author, actor });
+            const safeTitle = String(title).replace(/[\r\n]+/g, " ").trim();
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `allowed=${allowed}\nreason=${reason}\nissue_number=${issueNum}\nissue_author=${author}\nissue_title=${safeTitle}\n`
+            );
+            console.log("Authorization result:", { allowed, reason, issueNum, author: authorLow, actor: actorLow });
           '
 
   evolve-request:
@@ -126,10 +164,10 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
-      ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
-      ISSUE_TITLE: ${{ github.event.issue.title }}
-      ISSUE_BODY: ${{ github.event.issue.body }}
+      REPO_FULL: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ needs.authorize.outputs.issue_number }}
+      ISSUE_AUTHOR: ${{ needs.authorize.outputs.issue_author }}
+      ISSUE_TITLE: ${{ needs.authorize.outputs.issue_title }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -145,7 +183,13 @@ jobs:
 
       - name: Oyuncuya Başlangıç Bildirimi Yaz
         run: |
-          gh issue comment "$ISSUE_NUMBER" --body "🤖 İsteğiniz alındı (@${ISSUE_AUTHOR})! Otonom geliştirme ve QA (Playwright + Denge) doğrulama hattı başlatıldı. Testler sıfır hatayla geçtiğinde canlı oyuna otomatik eklenecek ve buradan haber verilecek."
+          node -e '
+            const { execFileSync } = require("child_process");
+            const num = process.env.ISSUE_NUMBER;
+            const author = process.env.ISSUE_AUTHOR;
+            const msg = `🤖 İsteğiniz alındı (@${author})! Otonom geliştirme ve QA (Playwright + Denge) doğrulama hattı başlatıldı. Testler sıfır hatayla geçtiğinde canlı oyuna otomatik eklenecek ve buradan haber verilecek.`;
+            execFileSync("gh", ["issue", "comment", num, "--body", msg], { stdio: "inherit" });
+          '
 
       - name: Sağlayıcı Algıla & CLI / Playwright Kur
         id: setup_agent
@@ -158,7 +202,7 @@ jobs:
             AGENT="codex"
           else
             echo "ready=false" >> $GITHUB_OUTPUT
-            gh issue comment "$ISSUE_NUMBER" --body "⚠️ GitHub Secrets altında aktif bir AI API anahtarı (`GEMINI_API_KEY`) bulunamadı; geliştirme başlatılamadı."
+            gh issue comment "$ISSUE_NUMBER" --body "⚠️ GitHub Secrets altında aktif bir AI API anahtarı bulunamadı; geliştirme başlatılamadı."
             exit 1
           fi
 
@@ -176,6 +220,8 @@ jobs:
         continue-on-error: true
         run: |
           AGENT="${{ steps.setup_agent.outputs.agent }}"
+          ISSUE_BODY=$(gh issue view "$ISSUE_NUMBER" -R "$REPO_FULL" --json body --jq '.body')
+          export ISSUE_BODY
           node scripts/evolve-from-issue.mjs --agent="$AGENT" --max-retries=2 --summary-file=/tmp/issue-evolve-summary.json
           if [ -f /tmp/issue-evolve-summary.json ]; then
             STATUS=$(node -e 'const s=JSON.parse(require("fs").readFileSync("/tmp/issue-evolve-summary.json","utf8")); console.log(s.status||"")')
@@ -194,11 +240,12 @@ jobs:
       - name: Doğrudan main Dalına Push
         id: publish
         if: steps.run_evolve.outcome == 'success' && steps.run_evolve.outputs.status == 'success'
+        env:
+          VER: ${{ steps.run_evolve.outputs.version }}
         run: |
           git config user.name "Baskan Auto-Evolve Bot"
           git config user.email "auto-evolve@users.noreply.github.com"
           git add -A
-          VER="${{ steps.run_evolve.outputs.version }}"
           node -e '
             const { spawnSync } = require("child_process");
             const num = process.env.ISSUE_NUMBER;
@@ -211,8 +258,6 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
           echo "deployed=true" >> $GITHUB_OUTPUT
-        env:
-          VER: ${{ steps.run_evolve.outputs.version }}
 
       - name: GitHub Pages Yapılandır
         if: steps.publish.outputs.deployed == 'true'
@@ -226,7 +271,7 @@ jobs:
 
   deploy-live-pages:
     name: "Canlı Oyunu Güncelle & Oyuncuya Haber Ver"
-    needs: evolve-request
+    needs: [authorize, evolve-request]
     if: needs.evolve-request.outputs.deployed == 'true'
     environment:
       name: github-pages
@@ -237,8 +282,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
-      ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+      ISSUE_NUMBER: ${{ needs.authorize.outputs.issue_number }}
+      ISSUE_AUTHOR: ${{ needs.authorize.outputs.issue_author }}
       NEW_VER: ${{ needs.evolve-request.outputs.version }}
     steps:
       - name: GitHub Pages Yayını
@@ -246,11 +291,22 @@ jobs:
         uses: actions/deploy-pages@v4
 
       - name: Oyuncuya Tamamlandı Yorumu Yaz & Issue Kapat
+        env:
+          LIVE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          LIVE_URL="${{ steps.deployment.outputs.page_url }}"
           gh issue edit "$ISSUE_NUMBER" --add-label "otonom-tamamlandi" --remove-label "otonom-hata" || true
-          gh issue comment "$ISSUE_NUMBER" --body "✅ Harika haber @${ISSUE_AUTHOR}! İsteğiniz **v${NEW_VER}** sürümüyle geliştirildi, tam QA testlerinden (Syntax + Build + Denge + Playwright) **0 hata** ile geçti ve canlıya alındı!
-
-🎮 Hemen deneyebilirsiniz: ${LIVE_URL}
-*(Güncel sürüm `v${NEW_VER}` açılış ekranında ve üst çubukta görünür; gerekirse sayfayı yenileyin.)*"
+          node -e '
+            const { execFileSync } = require("child_process");
+            const num = process.env.ISSUE_NUMBER;
+            const author = process.env.ISSUE_AUTHOR;
+            const ver = process.env.NEW_VER;
+            const url = process.env.LIVE_URL;
+            const body = [
+              `✅ Harika haber @${author}! İsteğiniz **v${ver}** sürümüyle geliştirildi, tam QA testlerinden (Syntax + Build + Denge + Playwright) **0 hata** ile geçti ve canlıya alındı!`,
+              "",
+              `🎮 Hemen deneyebilirsiniz: ${url}`,
+              `*(Güncel sürüm \`v${ver}\` açılış ekranında ve üst çubukta görünür; gerekirse sayfayı yenileyin.)*`
+            ].join("\n");
+            execFileSync("gh", ["issue", "comment", num, "--body", body], { stdio: "inherit" });
+          '
           gh issue close "$ISSUE_NUMBER" --reason completed
