@@ -193,10 +193,20 @@ def run():
         assert "Öz-Evrim & Denge Motoru (v15)" in panel_txt and "ANTI-PRESS" in panel_txt and "Son Sezon Denetimi" in panel_txt, f"v15 Settings UI missing info: {panel_txt}"
         evo_log_txt = page.text_content("#live-evolution-log-panel") or ""
         assert ver_tag in evo_log_txt and "EVO-012" in evo_log_txt and "NaN" not in evo_log_txt, f"EVO-012 live evolution panel missing info: {evo_log_txt}"
+        page.click("#btn-open-feedback")
+        page.wait_for_selector("#feedback-modal-form", timeout=5000)
+        page.fill("#fb-title", "QA Test İsteği")
+        page.fill("#fb-body", "Playwright otomatik geri bildirim doğrulaması.")
+        page.evaluate("() => { window.__origOpen = window.open; window.open = () => null; }")
+        page.click("#btn-fb-submit-gh")
+        fb_url = page.get_attribute("#player-feedback-overlay", "data-last-issue-url") or ""
+        assert "github.com/brnozcnspk65-boop/baskan-efsane-takim/issues/new" in fb_url and "player-request" in fb_url and ver_tag in fb_url, f"Feedback Issue URL invalid: {fb_url}"
+        page.evaluate("() => { if (window.__origOpen) window.open = window.__origOpen; }")
+        page.click("#btn-fb-close")
         page.screenshot(path=str(SHOT_DIR / "qa_v15_settings_telemetry.png"))
         page.click("#btn-modal-close")
         page.wait_for_timeout(150)
-        print("QA 3/13 PASS: v15 Öz-Evrim motoru + EVO-012 Canlı Sürüm & Evrim Günlüğü paneli doğrulandı.")
+        print("QA 3/13 PASS: v15 Öz-Evrim + EVO-012 Evrim Günlüğü + Oyuncu İsteği modalı doğrulandı.")
 
         # CHECK 4: Chairman Skill Tree (unlocks transfer_1 -> -25% agent commission!)
         page.click("#btn-open-skills")

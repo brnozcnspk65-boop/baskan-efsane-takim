@@ -1,0 +1,6 @@
+{
+  "description": "Bu listedeki GitHub kullanıcı adlarının açtığı Issue'lar anında otonom geliştirme hattını tetikler. Diğer kullanıcılar için repo sahibinin 'otonom-yap' etiketi eklemesi gerekir.",
+  "trustedUsers": [
+    "brnozcnspk65-boop"
+  ]
+}

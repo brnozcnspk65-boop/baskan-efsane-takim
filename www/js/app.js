@@ -265,15 +265,117 @@
     const raw = window.BASKAN_BUILD_INFO;
     if (raw && raw.version) return raw;
     return {
-      version: "16.0.2",
+      version: "16.0.3",
       majorTag: "v16",
       updatedDate: "2026-12-11",
       updatedDateTr: "11.12.2026",
-      latestTaskId: "EVO-012",
+      latestTaskId: "REQ-PIPELINE",
       latestAgent: "Antigravity",
-      latestSummary: "Canlı Sürüm Rozeti & Otonom Evrim Geçmişi",
+      latestSummary: "Oyuncu İsteği & Otonom Geliştirme Köprüsü",
       totalEvolutions: 0,
       history: []
+    };
+  }
+
+  const FEEDBACK_REPO_ISSUES_URL = "https://github.com/brnozcnspk65-boop/baskan-efsane-takim/issues/new";
+
+  function buildPlayerFeedbackIssueUrl({ kind, title, body, contextState }) {
+    const bInfo = getBuildInfo();
+    const kindPrefix = kind === "bug" ? "[Hata]" : kind === "balance" ? "[Denge]" : "[Özellik]";
+    const cleanTitle = `${kindPrefix} ${String(title || "").trim() || "Oyuncu İsteği"}`;
+    const clubName = contextState?.clubs?.[contextState?.userClubId]?.name || "Yeni Kariyer / Ana Ekran";
+    const seasonInfo = contextState ? `Sezon ${contextState.season || 1} • Gün ${contextState.dayOfSeason || 1}` : "Başlangıç Ekranı";
+    const fullBody = [
+      "### Oyuncu İsteği / Geri Bildirimi",
+      String(body || "").trim() || "(Detay eklenmedi)",
+      "",
+      "---",
+      `- **Sürüm:** \`v${bInfo.version}\` (${bInfo.updatedDateTr || bInfo.updatedDate})`,
+      `- **Tür:** ${kindPrefix}`,
+      `- **Kulüp / Durum:** ${clubName} (${seasonInfo})`
+    ].join("\n");
+
+    const params = new URLSearchParams({
+      labels: "player-request",
+      title: cleanTitle,
+      body: fullBody
+    });
+    return {
+      url: `${FEEDBACK_REPO_ISSUES_URL}?${params.toString()}`,
+      plainText: `${cleanTitle}\n\n${fullBody}`
+    };
+  }
+
+  function openPlayerFeedbackDialog(contextState) {
+    document.getElementById("player-feedback-overlay")?.remove();
+    const bInfo = getBuildInfo();
+    const overlay = document.createElement("div");
+    overlay.id = "player-feedback-overlay";
+    overlay.className = "modal-backdrop";
+    overlay.style.zIndex = "9999";
+    overlay.innerHTML = `
+      <div class="modal-sheet" id="feedback-modal-form" onclick="event.stopPropagation()">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <h3 style="margin:0; font-size:16.5px;">💡 Özellik İste / Hata Bildir</h3>
+          <span class="badge-chip chip-gold" style="font-size:10.5px;">v${bInfo.version}</span>
+        </div>
+        <p style="margin:0 0 10px; font-size:11.5px; color:var(--text-secondary); line-height:1.4;">
+          İstediğiniz yeni özelliği veya gördüğünüz hatayı yazın. İsteğiniz GitHub Issue olarak açılır ve yetkili test oyuncusuysanız (veya proje sahibi onaylayınca) <strong>otonom sistem tarafından geliştirilip canlı oyuna eklenir</strong>.
+        </p>
+        <div class="list-stack" style="gap:8px;">
+          <label style="font-size:11.5px; font-weight:700; color:#e2e8f0;">
+            İstek Türü
+            <select id="fb-kind" class="form-input" style="margin-top:4px; width:100%;">
+              <option value="feature">✨ Yeni Özellik İsteği</option>
+              <option value="bug">🐛 Hata Bildirimi</option>
+              <option value="balance">⚖️ Denge / Ekonomi Önerisi</option>
+            </select>
+          </label>
+          <label style="font-size:11.5px; font-weight:700; color:#e2e8f0;">
+            Kısa Başlık
+            <input id="fb-title" type="text" class="form-input" maxlength="100" placeholder="Örn: Maç hızı 4x seçeneği eklensin" style="margin-top:4px; width:100%;" />
+          </label>
+          <label style="font-size:11.5px; font-weight:700; color:#e2e8f0;">
+            Detaylı Açıklama
+            <textarea id="fb-body" rows="4" class="form-input" maxlength="1500" placeholder="Ne olmasını istediğinizi kısaca anlatın..." style="margin-top:4px; width:100%; resize:vertical; font-family:inherit;"></textarea>
+          </label>
+          <button id="btn-fb-submit-gh" type="button" class="btn btn-gold btn-block">🚀 GitHub'da İsteği Gönder (Otonom Kuyruk)</button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+            <button id="btn-fb-copy" type="button" class="btn btn-secondary btn-sm">📋 Metni Kopyala</button>
+            <button id="btn-fb-close" type="button" class="btn btn-secondary btn-sm">Kapat</button>
+          </div>
+        </div>
+      </div>
+    `;
+    const closeFn = () => overlay.remove();
+    overlay.addEventListener("click", closeFn);
+    document.body.appendChild(overlay);
+    overlay.querySelector("#btn-fb-close").onclick = closeFn;
+
+    const getPayload = () => buildPlayerFeedbackIssueUrl({
+      kind: overlay.querySelector("#fb-kind").value,
+      title: overlay.querySelector("#fb-title").value,
+      body: overlay.querySelector("#fb-body").value,
+      contextState
+    });
+
+    overlay.querySelector("#btn-fb-submit-gh").onclick = () => {
+      const titleVal = overlay.querySelector("#fb-title").value.trim();
+      if (!titleVal) {
+        showToast("Lütfen önce kısa bir başlık yazın.");
+        overlay.querySelector("#fb-title").focus();
+        return;
+      }
+      const { url } = getPayload();
+      overlay.dataset.lastIssueUrl = url;
+      window.open(url, "_blank", "noopener,noreferrer");
+      showToast("GitHub İstek sayfası açıldı! 'Create' butonuna basıp gönderin.");
+    };
+
+    overlay.querySelector("#btn-fb-copy").onclick = () => {
+      const { plainText } = getPayload();
+      navigator.clipboard?.writeText(plainText);
+      showToast("İstek metni panoya kopyalandı.");
     };
   }
 
@@ -362,6 +464,8 @@
               Göreve başladığınız gün kulüp bilançosu, Transfermarkt kadro raporu ve 1 Temmuz yaz kampı masanızda hazır olacak.
             </div>
           </div>
+
+          <button id="btn-welcome-feedback" type="button" class="btn btn-secondary btn-block" style="font-size:12.5px;">💡 Özellik İste / Hata Bildir (Otonom Geliştirme)</button>
         </main>
       `;
 
@@ -401,6 +505,9 @@
         setupForm.step = "mode";
         renderNewCareerScreen();
       };
+      document.getElementById("btn-welcome-feedback")?.addEventListener("click", () => {
+        openPlayerFeedbackDialog(savedGame);
+      });
       return;
     }
 
@@ -4420,6 +4527,7 @@
                   </div>
                 ` : `<div style="font-size:10.5px; color:#94a3b8;">Her otonom güncellemede sürüm numarası ve geliştirme kaydı buraya otomatik eklenir.</div>`}
               </div>
+              <button id="btn-open-feedback" class="btn btn-primary btn-block">💡 Özellik İste / Hata Bildir (Otonom Kuyruk)</button>
               <button id="btn-open-career-offers" class="btn btn-gold btn-block">🏛️ İstifa Et & Başka Kulüp Teklifleri Gör</button>
               <button id="btn-open-guide-settings" class="btn btn-secondary btn-block">💡 Danışman Rehberini Göster</button>
               <button id="btn-export-save" class="btn btn-secondary btn-block">💾 Kayıt Kodunu Kopyala</button>
@@ -4747,6 +4855,7 @@
     });
     document.getElementById("btn-replay-guide")?.addEventListener("click", () => { activeModal = { type: "onboarding", stepIdx: 0 }; renderApp(); });
     document.getElementById("btn-open-settings")?.addEventListener("click", () => { activeModal = { type: "settings" }; renderApp(); });
+    document.getElementById("btn-open-feedback")?.addEventListener("click", () => { openPlayerFeedbackDialog(state); });
     document.getElementById("btn-open-guide-settings")?.addEventListener("click", () => { activeModal = { type: "onboarding", stepIdx: 0 }; renderApp(); });
 
     document.getElementById("modal-close-bg")?.addEventListener("click", () => {
