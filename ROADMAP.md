@@ -54,7 +54,7 @@ Ajan her döngüde ilk işaretlenmemiş (`- [ ]`) görevi alır, geliştirir, `n
   - **Kapsam:** Kulüpte en az 3 sezon geçiren veya 50+ gol / büyük kupa katkısı olan oyuncular emekli olduğunda veya ayrılırken "Kulüp Efsanesi" adayı olsun; başkan tek tıkla efsaneyi Onur Listesi'ne (Hall of Fame) ekleyip forma numarasını emekli edebilsin. Her kulüp efsanesi kalıcı `%1.5` (üst sınır `%9`) marka/forma satış bonusu sağlasın ve Kadro/Kulüp ekranında kompakt bir "Efsaneler" kartında görünsün.
   - **Kabul Kriterleri:** Mevcut kayıtlarla (`localStorage`) geriye dönük uyumlu (`state.clubLegends` yoksa otomatik başlatılır), sıfır `NaN`, profesyonel Türkçe metinler, `npm test` hatasız geçer.
 
-- [ ] **EVO-008: Maç İçi Canlı Taktik & Oyuncu Değişikliği Müdahalesi**
+- [x] **EVO-008: Maç İçi Canlı Taktik & Oyuncu Değişikliği Müdahalesi**
   - **Hedef Dosyalar:** `www/js/engine.js`, `www/js/app.js`, `scripts/test-balance.mjs`, `tests/verify_all.py`
   - **Kapsam:** 3D canlı maç ekranında devre arasında veya maç içi duraklatmada başkana/teknik direktöre saha içi tempo ("Kontrollü", "Dengeli", "Tam Baskı") ve yorgun ilk 11 oyuncusunu yedek kulübesinden biriyle değiştirme (maç başı maks. 5 değişiklik) kontrolü ekle. Yapılan hamle kalan dakikaların gol/yorgunluk simülasyonunu gerçekçi şekilde etkilesin.
   - **Kabul Kriterleri:** 3D WebGL akışı, slow-motion gol tekrarı ve maç sonu raporu bozulmaz; konsol hatası 0, `npm test` hatasız geçer.
