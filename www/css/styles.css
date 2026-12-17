@@ -2556,7 +2556,7 @@ tr.zone-rel .rank-pill { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
 
 .agenda-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 5px;
   background: rgba(4, 17, 10, 0.72);
   padding: 3px;

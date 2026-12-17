@@ -1817,8 +1817,8 @@
               <span class="cash-amount ${state.cash < 0 ? "negative" : ""}" style="font-size:17.5px;">${E.formatEuro(state.cash)}</span>
               <span class="week-label">FFP %${ffp.ratio}</span>
             </div>
-            <button id="btn-open-newspaper" class="icon-action-btn" style="width:32px; height:32px;" title="Efsane Spor Gazetesi">
-              ${UI_SVG.paper}${hasUnreadPaper ? `<span class="unread-dot"></span>` : ""}
+            <button id="btn-open-newspaper" class="icon-action-btn" style="width:32px; height:32px; font-size:15px;" title="Sosyal Medya & Transfer Borsası" aria-label="Sosyal Medya & Transfer Borsası">
+              📱${hasUnreadPaper ? `<span class="unread-dot"></span>` : ""}
             </button>
             <button id="btn-header-feedback" class="icon-action-btn" style="width:32px; height:32px; font-size:15px;" title="Özellik İste / Hata Bildir" aria-label="Özellik İste / Hata Bildir">💡</button>
             <button id="btn-open-settings" class="icon-action-btn" style="width:32px; height:32px;" title="Sistem Ayarları">${UI_SVG.gear}</button>
@@ -2114,7 +2114,7 @@
       </div>
     ` : "";
 
-    const curAgenda = subTab.home || "inbox";
+    const curAgenda = subTab.home === "paper" ? "social" : (subTab.home || "inbox");
     const paper = state.newspaper;
     const latestDeal = (state.transferHistoryFeed || [])[0];
     let agendaBodyHTML = "";
@@ -2136,6 +2136,20 @@
           </div>
           <button id="btn-open-social-hub" type="button" class="btn btn-gold btn-sm" style="flex-shrink:0; font-size:11px; padding:5px 9px;">📱 Sosyal Merkez</button>
         </div>
+        ${paper?.leadHeadline ? `
+          <div id="btn-home-newspaper" style="margin-top:6px; padding:8px 10px; border-radius:9px; background:rgba(15,23,42,0.58); border:1px solid rgba(56,189,248,0.28); cursor:pointer;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:2px;">
+              <span style="font-size:9.5px; font-weight:800; color:var(--sky); letter-spacing:0.05em;">🔥 SON DAKİKA GÜNDEM${paper.unread ? " • YENİ" : ""}</span>
+              <span style="font-size:10px; color:var(--gold); font-weight:700;">Borsa &amp; Detay →</span>
+            </div>
+            <div style="font-size:12px; font-weight:800; color:#f8fafc; line-height:1.3;">${paper.leadHeadline}</div>
+            ${latestDeal ? `
+              <div style="font-size:10.5px; color:var(--text-secondary); margin-top:3px;">
+                💸 Son Transfer: <strong style="color:#fff;">${latestDeal.playerName}</strong> (${latestDeal.fromClub} → ${latestDeal.toClub} • ${latestDeal.kind === "free" ? "Bedelsiz" : E.formatEuro(latestDeal.fee)})
+              </div>
+            ` : ""}
+          </div>
+        ` : ""}
         ${posts.length
           ? `<div class="list-stack" style="gap:6px; margin-top:6px;">
               ${posts.map((post) => `
@@ -2158,24 +2172,6 @@
             </div>`
           : `<div style="font-size:12px; color:var(--text-muted); padding:6px 2px;">Henüz taraftar paylaşımı yok.</div>`}
       `;
-    } else if (curAgenda === "paper") {
-      agendaBodyHTML = paper
-        ? `<div id="btn-home-newspaper" class="newspaper-teaser" style="margin:0;">
-            <div style="min-width:0; flex:1;">
-              <div>
-                <span class="newspaper-teaser-kicker">EFSANE SPOR • SAYI #${paper.issueNo || 1}</span>
-                ${paper.unread ? `<span style="font-size:10px; font-weight:800; color:#b91c1c; margin-left:5px;">● YENİ</span>` : ""}
-              </div>
-              <div class="newspaper-teaser-headline">${paper.leadHeadline}</div>
-              ${latestDeal ? `
-                <div style="font-size:11px; color:#3f4756; margin-top:3px;">
-                  Son Transfer: <strong>${latestDeal.playerName}</strong> (${latestDeal.fromClub} → ${latestDeal.toClub} • ${latestDeal.kind === "free" ? "Bedelsiz" : E.formatEuro(latestDeal.fee)})
-                </div>
-              ` : ""}
-            </div>
-            <span style="background:#0c2d1b; color:#fff; font-family:var(--font-display); font-size:12px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; padding:6px 10px; border-radius:6px; flex-shrink:0;">Oku →</span>
-          </div>`
-        : `<div style="font-size:12px; color:var(--text-muted); padding:6px 2px;">Yeni baskı hazırlanıyor.</div>`;
     } else {
       const items = (state.inbox || []).slice(0, 4);
       agendaBodyHTML = items.length
@@ -2225,8 +2221,7 @@
       <section class="agenda-card">
         <div class="agenda-tabs">
           <button type="button" class="agenda-tab ${curAgenda === "inbox" ? "active" : ""}" data-home-agenda="inbox">Gelen${unreadInbox ? ` (${unreadInbox})` : ""}</button>
-          <button type="button" class="agenda-tab ${curAgenda === "social" ? "active" : ""}" data-home-agenda="social">📱 Sosyal (${socSummary.followersFormatted})</button>
-          <button type="button" class="agenda-tab ${curAgenda === "paper" ? "active" : ""}" data-home-agenda="paper">Gazete${paper?.unread ? " ●" : ""}</button>
+          <button type="button" class="agenda-tab ${curAgenda === "social" ? "active" : ""}" data-home-agenda="social">📱 Sosyal &amp; Gündem (${socSummary.followersFormatted})${paper?.unread ? " ●" : ""}</button>
         </div>
         ${agendaBodyHTML}
       </section>
@@ -2914,7 +2909,7 @@
         ${ffpBanner}
         <section class="surface-card" style="padding:9px 12px; font-size:12px; color:var(--text-secondary); display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <span><strong style="color:#f1f5f9;">İki Aşamalı Transfer Protokolü:</strong> Önce kulüple bonservis anlaşması yapılır, ardından oyuncu ve menajeriyle maaş ile kadro rolü konuşulur.</span>
-          <button id="btn-tr-open-paper" class="btn btn-secondary btn-sm" style="flex-shrink:0;">Basın</button>
+          <button id="btn-tr-open-paper" class="btn btn-secondary btn-sm" style="flex-shrink:0;">📱 Borsa</button>
         </section>
         <div class="list-stack">${recs.map(renderMarketPlayerCard).join("")}</div>
       `;
@@ -3156,6 +3151,8 @@
     if (subTab.invest === "sponsors") {
       const ticketPrice = E.getTicketPriceEuro(state, userDiv.level);
       const tierLabels = ["Ucuz (Dolu Tribün)", "Dengeli", "Pahalı", "VIP Ağırlıklı"];
+      const spStatus = E.getSponsorContractStatus(state);
+      const spBadgeCls = (st) => st.expired ? "chip-red" : st.daysLeft <= 28 ? "chip-gold" : "chip-green";
 
       return `
         ${tabs}
@@ -3183,22 +3180,35 @@
         </section>
 
         <section class="surface-card tabular">
-          <div class="card-header"><h2 class="card-title">👕 1. Forma Göğüs Sponsoru</h2></div>
+          <div class="card-header" style="gap:6px; flex-wrap:wrap;">
+            <h2 class="card-title">👕 1. Forma Göğüs Sponsoru</h2>
+            <span id="badge-sponsor-shirt" class="badge-chip ${spBadgeCls(spStatus.shirt)}">⏳ ${spStatus.shirt.label}</span>
+          </div>
+          <div style="font-size:11px; color:var(--text-secondary); margin:-4px 0 8px;">
+            Tüm sponsorluk anlaşmaları <strong style="color:#f1f5f9;">6 aylık (168 gün)</strong> dönemler halinde yapılır; son 1 ayda veya süre dolduğunda yenilenebilir.
+          </div>
           <div class="list-stack">
             ${window.GAME_DATA.sponsors.map((sp) => {
               const unlocked = userDiv.level <= sp.minTier && prestige >= (sp.minPrestige || 0);
               const active = state.sponsorId === sp.id;
+              const canRenew = active && spStatus.shirt.canRenewSame;
+              const btnDisabled = !unlocked || (active && !canRenew);
+              const btnLabel = !unlocked
+                ? `Prestij ${sp.minPrestige}`
+                : active
+                  ? (canRenew ? "🔄 6 Aylık Yenile" : "Aktif")
+                  : "İmzala";
               return `
                 <div class="player-row" style="cursor:default; opacity:${unlocked ? 1 : 0.5};">
                   <div>
-                    <div style="font-weight:700; font-size:13px;">${sp.name} ${active ? "✅" : ""}</div>
+                    <div style="font-weight:700; font-size:13px;">${sp.name} ${active ? (spStatus.shirt.expired ? "⚠️" : "✅") : ""}</div>
                     <div style="font-size:11px; color:var(--text-secondary);">
                       ${E.formatEuro(sp.weeklyBase)}/hft + Galibiyet ${E.formatEuro(sp.winBonus)} + Şamp. ${E.formatEuro(sp.titleBonus || 0)}
                     </div>
                     ${sp.targetBonus ? `<div style="font-size:10.5px; color:var(--gold); font-weight:700; margin-top:2px;">🎯 Hedef Bonusu: ${sp.targetLabel} (+${E.formatEuro(sp.targetBonus)})</div>` : ""}
                   </div>
-                  <button class="btn ${active ? "btn-gold" : "btn-primary"} btn-sm" data-pick-sponsor="${sp.id}" ${!unlocked || active ? "disabled" : ""}>
-                    ${active ? "Aktif" : unlocked ? "İmzala" : `Prestij ${sp.minPrestige}`}
+                  <button class="btn ${active ? "btn-gold" : "btn-primary"} btn-sm" data-pick-sponsor="${sp.id}" ${btnDisabled ? "disabled" : ""}>
+                    ${btnLabel}
                   </button>
                 </div>
               `;
@@ -3207,21 +3217,31 @@
         </section>
 
         <section class="surface-card tabular">
-          <div class="card-header"><h2 class="card-title">🏟️ 2. Stadyum İsim Sponsorluğu</h2></div>
+          <div class="card-header" style="gap:6px; flex-wrap:wrap;">
+            <h2 class="card-title">🏟️ 2. Stadyum İsim Sponsorluğu</h2>
+            <span id="badge-sponsor-naming" class="badge-chip ${spBadgeCls(spStatus.naming)}">⏳ ${spStatus.naming.label}</span>
+          </div>
           <div class="list-stack">
             ${(window.GAME_DATA.stadiumNamingSponsors || []).map((sp) => {
               const unlocked = prestige >= sp.minPrestige;
               const active = state.stadiumSponsorId === sp.id;
+              const canRenew = active && sp.id !== "none" && spStatus.naming.canRenewSame;
+              const btnDisabled = !unlocked || (active && !canRenew);
+              const btnLabel = !unlocked
+                ? `Prestij ${sp.minPrestige}`
+                : active
+                  ? (canRenew ? "🔄 6 Aylık Yenile" : "Aktif")
+                  : "Seç";
               return `
                 <div class="player-row" style="cursor:default; opacity:${unlocked ? 1 : 0.5};">
                   <div>
-                    <div style="font-weight:700; font-size:13px;">${sp.name} ${active ? "✅" : ""}</div>
+                    <div style="font-weight:700; font-size:13px;">${sp.name} ${active ? (sp.id !== "none" && spStatus.naming.expired ? "⚠️" : "✅") : ""}</div>
                     <div style="font-size:11px; color:var(--text-secondary);">
-                      ${sp.id === "none" ? "Taraftar memnundur (+2 Güven)" : `Peşin İmza: +${E.formatEuro(sp.signingBonus)} • +${E.formatEuro(sp.weeklyPay)}/hft`}
+                      ${sp.id === "none" ? "Taraftar memnundur (+2 Güven)" : `Peşin İmza: +${E.formatEuro(sp.signingBonus)} • +${E.formatEuro(sp.weeklyPay)}/hft (6 Ay)`}
                     </div>
                   </div>
-                  <button class="btn ${active ? "btn-gold" : "btn-secondary"} btn-sm" data-pick-naming="${sp.id}" ${!unlocked || active ? "disabled" : ""}>
-                    ${active ? "Aktif" : unlocked ? "Seç" : `Prestij ${sp.minPrestige}`}
+                  <button class="btn ${active ? "btn-gold" : "btn-secondary"} btn-sm" data-pick-naming="${sp.id}" ${btnDisabled ? "disabled" : ""}>
+                    ${btnLabel}
                   </button>
                 </div>
               `;
@@ -3230,19 +3250,29 @@
         </section>
 
         <section class="surface-card tabular">
-          <div class="card-header"><h2 class="card-title">👟 3. Resmi Forma Tedarikçisi</h2></div>
+          <div class="card-header" style="gap:6px; flex-wrap:wrap;">
+            <h2 class="card-title">👟 3. Resmi Forma Tedarikçisi</h2>
+            <span id="badge-sponsor-apparel" class="badge-chip ${spBadgeCls(spStatus.apparel)}">⏳ ${spStatus.apparel.label}</span>
+          </div>
           <div class="list-stack">
             ${(window.GAME_DATA.apparelSponsors || []).map((sp) => {
               const unlocked = prestige >= sp.minPrestige;
               const active = state.apparelSponsorId === sp.id;
+              const canRenew = active && spStatus.apparel.canRenewSame;
+              const btnDisabled = !unlocked || (active && !canRenew);
+              const btnLabel = !unlocked
+                ? `Prestij ${sp.minPrestige}`
+                : active
+                  ? (canRenew ? "🔄 6 Aylık Yenile" : "Aktif")
+                  : "Anlaş";
               return `
                 <div class="player-row" style="cursor:default; opacity:${unlocked ? 1 : 0.5};">
                   <div>
-                    <div style="font-weight:700; font-size:13px;">${sp.name} ${active ? "✅" : ""}</div>
-                    <div style="font-size:11px; color:var(--text-secondary);">+${E.formatEuro(sp.weeklyBase)}/hft • ${sp.desc}</div>
+                    <div style="font-weight:700; font-size:13px;">${sp.name} ${active ? (spStatus.apparel.expired ? "⚠️" : "✅") : ""}</div>
+                    <div style="font-size:11px; color:var(--text-secondary);">+${E.formatEuro(sp.weeklyBase)}/hft • ${sp.desc} (6 Ay)</div>
                   </div>
-                  <button class="btn ${active ? "btn-gold" : "btn-secondary"} btn-sm" data-pick-apparel="${sp.id}" ${!unlocked || active ? "disabled" : ""}>
-                    ${active ? "Aktif" : unlocked ? "Anlaş" : `Prestij ${sp.minPrestige}`}
+                  <button class="btn ${active ? "btn-gold" : "btn-secondary"} btn-sm" data-pick-apparel="${sp.id}" ${btnDisabled ? "disabled" : ""}>
+                    ${btnLabel}
                   </button>
                 </div>
               `;
@@ -3803,7 +3833,10 @@
      ======================================================================== */
   function renderSocialHubInnerHTML() {
     E.ensureV12Fields(state);
+    const userClub = state.clubs[state.userClubId] || { primary: "#1e3a8a" };
     const sum = E.getSocialHubSummary(state);
+    const paper = state.newspaper || { issueNo: 1, week: state.week, year: state.year, leadHeadline: "FUTBOL GÜNDEMİ", leadSub: "", briefs: [] };
+    const deals = (state.transferHistoryFeed || []).slice(0, 18);
     const curCat = activeModal?.filter || "all";
     const allPosts = state.socialFeed || [];
     const shownPosts = curCat === "all"
@@ -3817,10 +3850,65 @@
       ? allPosts.length
       : allPosts.filter((p) => (p.category || "fan") === cat).length;
 
+    const breakingCardHTML = (curCat === "all" || curCat === "media") ? `
+      <div id="social-hub-breaking" class="surface-card" style="padding:10px 11px; margin-bottom:10px; background:rgba(15,23,42,0.72); border-left:3.5px solid var(--sky);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+          <span style="font-size:10px; font-weight:900; color:var(--sky); letter-spacing:0.06em;">🔥 SON DAKİKA GÜNDEM • ${E.getCalendarDate(state).fullDate.toLocaleUpperCase("tr")}</span>
+          <span class="badge-chip chip-gold" style="font-size:9px; padding:1px 6px;">CANLI BÜLTEN</span>
+        </div>
+        <div style="font-weight:800; font-size:13.5px; color:#fff; line-height:1.3;">${paper.leadHeadline}</div>
+        ${paper.leadSub ? `<div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px; line-height:1.38;">${paper.leadSub}</div>` : ""}
+        ${(paper.briefs || []).length ? `
+          <div style="display:flex; flex-direction:column; gap:5px; margin-top:8px; padding-top:7px; border-top:1px solid var(--border-hairline);">
+            ${(paper.briefs || []).slice(0, 3).map((b) => `
+              <div style="font-size:11px; line-height:1.35; color:var(--text-secondary);">
+                <span style="color:var(--gold); font-weight:800;">[${b.tag}]</span>
+                <strong style="color:#f1f5f9;">${b.title}:</strong> ${b.text}
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+      </div>
+    ` : "";
+
+    const marketFeedHTML = `
+      <div id="social-hub-market" class="list-stack tabular" style="gap:7px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:2px 2px 4px;">
+          <strong style="font-size:11.5px; color:var(--gold);">💸 TRANSFER BORSASI (KİM KİMİ KAÇA ALDI?)</strong>
+          <span style="font-size:10px; color:var(--text-secondary);">RESMİ İMZALAR</span>
+        </div>
+        ${deals.length === 0
+          ? `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px;">Henüz resmileşen transfer bulunmuyor.</div>`
+          : deals.map((d) => {
+              const feeTxt = d.kind === "free"
+                ? "Bedelsiz"
+                : d.kind === "loan"
+                  ? `Kiralık (${E.formatEuro(d.fee)})`
+                  : E.formatEuro(d.fee);
+              return `
+                <div class="social-card ${d.isUserDeal ? "good" : "neutral"}" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px;">
+                  <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                    ${Art.renderPlayerAvatar({ name: d.playerName, age: d.age, pos: d.pos }, { primary: d.isUserDeal ? userClub.primary : "#1e3a8a", secondary: "#ffffff" }, 34)}
+                    <div style="min-width:0;">
+                      <div style="font-weight:800; font-size:12.5px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        ${d.playerName} <span style="font-weight:600; color:var(--text-secondary);">(${d.pos}, ${d.ovr})</span>
+                      </div>
+                      <div style="font-size:11px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        ${d.fromClub} ➔ <strong style="color:#f1f5f9;">${d.toClub}</strong>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="badge-chip ${d.kind === "free" ? "chip-green" : "chip-gold"}" style="flex-shrink:0;">${feeTxt}</span>
+                </div>
+              `;
+            }).join("")}
+      </div>
+    `;
+
     return `
       <div class="modal-header">
         <div style="display:flex; align-items:center; gap:7px;">
-          <h2 class="card-title" style="margin:0;">📱 Sosyal Medya Merkezi</h2>
+          <h2 class="card-title" style="margin:0;">📱 Sosyal Medya & Gündem</h2>
           <span class="social-verified-badge" title="Doğrulanmış Resmi Kulüp Hesabı">✓</span>
         </div>
         <button id="btn-modal-close" class="icon-btn" type="button">✕</button>
@@ -3878,35 +3966,40 @@
         </div>
       </div>
 
+      ${breakingCardHTML}
+
       <div class="sub-tabs" style="margin-bottom:8px;">
         <button type="button" class="sub-tab ${curCat === "all" ? "active" : ""}" data-social-filter="all">Tümü (${catCount("all")})</button>
+        <button type="button" class="sub-tab ${curCat === "market" ? "active" : ""}" data-social-filter="market">💸 Borsa (${deals.length})</button>
         <button type="button" class="sub-tab ${curCat === "official" ? "active" : ""}" data-social-filter="official">Resmi (${catCount("official")})</button>
         <button type="button" class="sub-tab ${curCat === "fan" ? "active" : ""}" data-social-filter="fan">Taraftar (${catCount("fan")})</button>
         <button type="button" class="sub-tab ${curCat === "transfer" ? "active" : ""}" data-social-filter="transfer">Transfer (${catCount("transfer")})</button>
         <button type="button" class="sub-tab ${curCat === "media" ? "active" : ""}" data-social-filter="media">Medya (${catCount("media")})</button>
       </div>
 
-      <div id="social-hub-feed" class="list-stack" style="gap:7px;">
-        ${shownPosts.length
-          ? shownPosts.slice(0, 25).map((post) => `
-            <div class="social-card ${post.tone || "neutral"}">
-              <div class="social-meta">
-                <span><strong style="color:#fff;">${post.author}</strong>${post.verified ? ` <span class="social-verified-badge">✓</span>` : ""} <span class="social-handle">${post.handle}</span></span>
-                <span class="badge-chip ${post.tone === "bad" ? "chip-red" : post.tone === "good" ? "chip-green" : "chip-gold"}" style="font-size:9px; padding:1px 6px;">${post.tag}</span>
+      ${curCat === "market" ? marketFeedHTML : `
+        <div id="social-hub-feed" class="list-stack" style="gap:7px;">
+          ${shownPosts.length
+            ? shownPosts.slice(0, 25).map((post) => `
+              <div class="social-card ${post.tone || "neutral"}">
+                <div class="social-meta">
+                  <span><strong style="color:#fff;">${post.author}</strong>${post.verified ? ` <span class="social-verified-badge">✓</span>` : ""} <span class="social-handle">${post.handle}</span></span>
+                  <span class="badge-chip ${post.tone === "bad" ? "chip-red" : post.tone === "good" ? "chip-green" : "chip-gold"}" style="font-size:9px; padding:1px 6px;">${post.tag}</span>
+                </div>
+                <div class="social-text">${String(post.text || "").replace(/(#[A-Za-z0-9ÇçĞğİıÖöŞşÜü]+)/g, `<span style="color:var(--sky); font-weight:700;">$1</span>`)}</div>
+                <div class="social-foot">
+                  <span>${post.dateText || ""}</span>
+                  <span style="display:flex; align-items:center; gap:10px;">
+                    <span>💬 ${(post.replies || 0).toLocaleString("tr-TR")}</span>
+                    <span>🔁 ${(post.retweets || 0).toLocaleString("tr-TR")}</span>
+                    <button type="button" class="social-like-btn ${post.liked ? "liked" : ""}" data-social-like="${post.id}">${post.liked ? "❤️" : "🤍"} ${(post.likes || 0).toLocaleString("tr-TR")}</button>
+                  </span>
+                </div>
               </div>
-              <div class="social-text">${String(post.text || "").replace(/(#[A-Za-z0-9ÇçĞğİıÖöŞşÜü]+)/g, `<span style="color:var(--sky); font-weight:700;">$1</span>`)}</div>
-              <div class="social-foot">
-                <span>${post.dateText || ""}</span>
-                <span style="display:flex; align-items:center; gap:10px;">
-                  <span>💬 ${(post.replies || 0).toLocaleString("tr-TR")}</span>
-                  <span>🔁 ${(post.retweets || 0).toLocaleString("tr-TR")}</span>
-                  <button type="button" class="social-like-btn ${post.liked ? "liked" : ""}" data-social-like="${post.id}">${post.liked ? "❤️" : "🤍"} ${(post.likes || 0).toLocaleString("tr-TR")}</button>
-                </span>
-              </div>
-            </div>
-          `).join("")
-          : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px;">Bu kategoride henüz paylaşım yok.</div>`}
-      </div>
+            `).join("")
+            : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px;">Bu kategoride henüz paylaşım yok.</div>`}
+        </div>
+      `}
     `;
   }
 
@@ -3963,105 +4056,12 @@
   function renderModalHTML(userClub) {
     if (!activeModal) return "";
 
-    /* GELİŞMİŞ SOSYAL MEDYA MERKEZİ MODALI */
-    if (activeModal.type === "socialHub") {
+    /* BİRLEŞİK SOSYAL MEDYA, GÜNDEM & TRANSFER BORSASI MODALI (Issue #10) */
+    if (activeModal.type === "socialHub" || activeModal.type === "newspaper") {
       return `
         <div class="modal-backdrop" id="modal-close-bg">
           <div id="social-hub-modal" class="modal-sheet" onclick="event.stopPropagation()" style="max-height:88vh; overflow-y:auto;">
             ${renderSocialHubInnerHTML()}
-          </div>
-        </div>
-      `;
-    }
-
-    /* EFSANE SPOR GAZETESİ MODALI */
-    if (activeModal.type === "newspaper") {
-      const paper = state.newspaper || { issueNo: 1, week: state.week, year: state.year, leadHeadline: "FUTBOL GÜNDEMİ", leadSub: "", briefs: [] };
-      const deals = (state.transferHistoryFeed || []).slice(0, 12);
-      const posts = (state.socialFeed || []).slice(0, 6);
-
-      return `
-        <div class="modal-backdrop" id="modal-close-bg">
-          <div class="modal-sheet" onclick="event.stopPropagation()" style="padding:12px 12px 22px;">
-            <div class="newspaper-sheet tabular">
-              <div class="newspaper-masthead">
-                <div class="newspaper-masthead-top">
-                  <span>SAYI #${paper.issueNo || 1}</span>
-                  <span>${E.getCalendarDate(state).fullDate.toLocaleUpperCase("tr")} • ${E.getCalendarDate(state).seasonLabel}</span>
-                  <span>FİYATI: 1,00 €</span>
-                </div>
-                <h2 class="newspaper-brand">EFSANE SPOR</h2>
-                <div style="font-size:10px; font-weight:700; color:#525866; margin-top:2px;">AVRUPA VE TÜRKİYE FUTBOLUNUN NABZI • GÜNLÜK SPOR GAZETESİ</div>
-              </div>
-
-              <h3 class="newspaper-lead-title">${paper.leadHeadline}</h3>
-              <p class="newspaper-lead-sub">${paper.leadSub}</p>
-
-              <div class="newspaper-section-hdr">
-                <span>💸 TRANSFER BORSASI (KİM KİMİ KAÇA ALDI?)</span>
-                <span>RESMİ İMZALAR</span>
-              </div>
-
-              <div style="margin-bottom:10px;">
-                ${deals.length === 0
-                  ? `<div style="font-size:12px; color:#4b5262; padding:6px 0;">Henüz resmileşen transfer bulunmuyor.</div>`
-                  : deals.map((d) => {
-                      const feeTxt = d.kind === "free"
-                        ? "Bedelsiz İmza"
-                        : d.kind === "loan"
-                          ? `Kiralık (${E.formatEuro(d.fee)})`
-                          : E.formatEuro(d.fee);
-                      return `
-                        <div class="np-transfer-row ${d.isUserDeal ? "user-highlight" : ""}">
-                          <div style="display:flex; align-items:center; gap:7px; min-width:0;">
-                            ${Art.renderPlayerAvatar({ name: d.playerName, age: d.age, pos: d.pos }, { primary: d.isUserDeal ? userClub.primary : "#1e3a8a", secondary: "#ffffff" }, 34)}
-                            <div style="min-width:0;">
-                              <div style="font-weight:800; color:#11151c; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                                ${d.playerName} <span style="font-weight:600; color:#525866;">(${d.pos}, ${d.ovr})</span>
-                              </div>
-                              <div style="font-size:11px; color:#3f4756; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                                ${d.fromClub} ➔ <strong>${d.toClub}</strong>
-                              </div>
-                            </div>
-                          </div>
-                          <span class="np-fee-tag ${d.kind === "free" ? "free-tag" : ""}">${feeTxt}</span>
-                        </div>
-                      `;
-                    }).join("")
-                }
-              </div>
-
-              ${(paper.briefs || []).map((b) => `
-                <div class="np-brief-card">
-                  <div style="font-size:9.5px; font-weight:900; color:#991b1b; letter-spacing:0.06em;">${b.tag}</div>
-                  <div style="font-family:var(--font-serif); font-weight:800; font-size:13px; color:#11151c; margin:1px 0 2px;">${b.title}</div>
-                  <div style="font-size:11.5px; color:#373f4d; line-height:1.35;">${b.text}</div>
-                </div>
-              `).join("")}
-
-              ${posts.length ? `
-                <div class="newspaper-section-hdr" style="margin-top:10px;">
-                  <span>📱 TARAFTAR & SOSYAL MEDYA GÜNDEMİ</span>
-                  <span>CANLI AKIŞ</span>
-                </div>
-                <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
-                  ${posts.map((post) => `
-                    <div style="background:#f3f4f6; border-left:3px solid ${post.tone === "bad" ? "#dc2626" : post.tone === "good" ? "#059669" : "#d97706"}; border-radius:6px; padding:7px 9px; color:#111827;">
-                      <div style="display:flex; justify-content:space-between; font-size:10.5px; margin-bottom:2px;">
-                        <span><strong>${post.author}</strong> <span style="color:#2563eb;">${post.handle}</span></span>
-                        <span style="font-weight:800; color:#6b7280;">#${post.tag}</span>
-                      </div>
-                      <div style="font-size:11.5px; line-height:1.35;">${post.text}</div>
-                      <div style="display:flex; justify-content:space-between; font-size:10px; color:#6b7280; margin-top:3px;">
-                        <span>${post.dateText || ""}</span><span>❤️ ${post.likes || 0}</span>
-                      </div>
-                    </div>
-                  `).join("")}
-                </div>
-              ` : ""}
-            </div>
-
-            <button id="btn-modal-close" class="btn btn-primary btn-block" style="margin-top:10px;">Gazeteyi Kapat</button>
           </div>
         </div>
       `;
@@ -5144,11 +5144,16 @@
   /* ========================================================================
      ETKİLEŞİM BAĞLANTILARI
      ======================================================================== */
-  function openNewspaperModal() {
+  function openSocialHubModal(filter = "all") {
     resetDaySpamGuard();
+    SFX?.playClick?.();
     E.markNewspaperRead(state);
-    activeModal = { type: "newspaper" };
+    activeModal = { type: "socialHub", filter: filter || "all" };
     renderApp();
+  }
+
+  function openNewspaperModal() {
+    openSocialHubModal("all");
   }
 
   function bindGlobalEvents() {
@@ -5260,10 +5265,7 @@
     document.getElementById("btn-open-feedback")?.addEventListener("click", () => { openPlayerFeedbackDialog(state); });
     document.getElementById("btn-open-guide-settings")?.addEventListener("click", () => { activeModal = { type: "onboarding", stepIdx: 0 }; renderApp(); });
     document.getElementById("btn-open-social-hub")?.addEventListener("click", () => {
-      resetDaySpamGuard();
-      SFX?.playClick?.();
-      activeModal = { type: "socialHub", filter: "all" };
-      renderApp();
+      openSocialHubModal("all");
     });
     const socModalEl = document.getElementById("social-hub-modal");
     if (socModalEl) {
@@ -5952,7 +5954,7 @@
 
     if (activeTab === "transfers") {
       rootEl.querySelectorAll("[data-sub-tr]").forEach((b) => { b.onclick = () => { subTab.transfers = b.dataset.subTr; renderApp(); }; });
-      document.getElementById("btn-tr-open-paper")?.addEventListener("click", openNewspaperModal);
+      document.getElementById("btn-tr-open-paper")?.addEventListener("click", () => openSocialHubModal("market"));
       document.getElementById("btn-open-deadline-desk")?.addEventListener("click", () => {
         resetDaySpamGuard();
         if (!state.deadlineDayDesk || state.deadlineDayDesk.dayNum !== state.dayOfSeason) {
@@ -6077,7 +6079,7 @@
         renderApp();
       });
       rootEl.querySelectorAll("[data-pick-sponsor]").forEach((btn) => {
-        btn.onclick = () => { state.sponsorId = btn.dataset.pickSponsor; E.saveGame(state); showToast("Yeni göğüs sponsorluğu imzalandı!"); renderApp(); };
+        btn.onclick = () => { resetDaySpamGuard(); showToast(E.signMainSponsor(state, btn.dataset.pickSponsor).msg); renderApp(); };
       });
       rootEl.querySelectorAll("[data-pick-naming]").forEach((btn) => {
         btn.onclick = () => { showToast(E.signStadiumNamingSponsor(state, btn.dataset.pickNaming).msg); renderApp(); };

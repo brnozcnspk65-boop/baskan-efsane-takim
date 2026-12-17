@@ -663,11 +663,101 @@ window.GameEngine = (function () {
     };
   }
 
+  const SPONSOR_TERM_DAYS = 168; // 6 aylık (24 haftalık) sponsorluk sözleşme dönemi
+
+  function ensureSponsorContracts(state) {
+    if (!state) return null;
+    if (!state.sponsorContracts || typeof state.sponsorContracts !== "object") {
+      state.sponsorContracts = {
+        shirt: { daysLeft: SPONSOR_TERM_DAYS, expired: false, renewedCount: 0 },
+        naming: { daysLeft: SPONSOR_TERM_DAYS, expired: false, renewedCount: 0 },
+        apparel: { daysLeft: SPONSOR_TERM_DAYS, expired: false, renewedCount: 0 }
+      };
+    }
+    ["shirt", "naming", "apparel"].forEach((k) => {
+      if (!state.sponsorContracts[k] || typeof state.sponsorContracts[k] !== "object") {
+        state.sponsorContracts[k] = { daysLeft: SPONSOR_TERM_DAYS, expired: false, renewedCount: 0 };
+      }
+      if (!Number.isFinite(state.sponsorContracts[k].daysLeft)) {
+        state.sponsorContracts[k].daysLeft = SPONSOR_TERM_DAYS;
+      }
+      state.sponsorContracts[k].daysLeft = clamp(Math.round(state.sponsorContracts[k].daysLeft), 0, SPONSOR_TERM_DAYS);
+      state.sponsorContracts[k].expired = state.sponsorContracts[k].daysLeft <= 0;
+    });
+    return state.sponsorContracts;
+  }
+
+  function formatSponsorDaysRemaining(daysLeft) {
+    const d = Math.max(0, Math.round(daysLeft || 0));
+    if (d <= 0) return "Süre Doldu (6 Aylık Yenileme)";
+    const months = Math.floor(d / 28);
+    const remDays = d % 28;
+    if (months > 0 && remDays > 0) return `${months} Ay ${remDays} Gün kaldı`;
+    if (months > 0) return `${months} Ay kaldı`;
+    return `${remDays} Gün kaldı`;
+  }
+
+  function getSponsorContractStatus(state) {
+    const sc = ensureSponsorContracts(state);
+    const wrap = (key, isActive) => {
+      const c = sc[key];
+      const daysLeft = isActive ? c.daysLeft : SPONSOR_TERM_DAYS;
+      const expired = isActive && c.daysLeft <= 0;
+      const canRenewSame = !isActive || c.daysLeft <= 28;
+      return {
+        daysLeft,
+        expired,
+        canRenewSame,
+        renewedCount: c.renewedCount || 0,
+        label: isActive ? formatSponsorDaysRemaining(daysLeft) : "6 Aylık Sözleşme"
+      };
+    };
+    return {
+      termDays: SPONSOR_TERM_DAYS,
+      shirt: wrap("shirt", Boolean(state.sponsorId)),
+      naming: wrap("naming", Boolean(state.stadiumSponsorId && state.stadiumSponsorId !== "none")),
+      apparel: wrap("apparel", Boolean(state.apparelSponsorId))
+    };
+  }
+
+  function signMainSponsor(state, sponsorId) {
+    const sp = (window.GAME_DATA.sponsors || []).find((s) => s.id === sponsorId);
+    if (!sp) return { ok: false, msg: "Göğüs sponsoru bulunamadı." };
+    const div = getUserDivision(state);
+    const prestige = getClubPrestige(state);
+    if ((div?.level || 1) > sp.minTier || prestige < (sp.minPrestige || 0)) {
+      return { ok: false, msg: `Bu sponsorluk için kulüp prestiji en az ${sp.minPrestige || 0} olmalı.` };
+    }
+    const sc = ensureSponsorContracts(state);
+    const isSame = state.sponsorId === sp.id;
+    if (isSame && sc.shirt.daysLeft > 28) {
+      return { ok: false, msg: `Mevcut 6 aylık sözleşmenin bitmesine ${sc.shirt.daysLeft} gün var (Son 1 ayda yenilenebilir).` };
+    }
+    state.sponsorId = sp.id;
+    sc.shirt = {
+      daysLeft: SPONSOR_TERM_DAYS,
+      expired: false,
+      renewedCount: (sc.shirt.renewedCount || 0) + 1
+    };
+    saveGame(state);
+    return {
+      ok: true,
+      msg: isSame
+        ? `🔄 ${sp.name} ile 6 aylık göğüs sponsorluğu yenilendi!`
+        : `👕 ${sp.name} ile 6 aylık yeni göğüs sponsorluğu imzalandı!`
+    };
+  }
+
   function signStadiumNamingSponsor(state, sponsorId) {
     const sp = (window.GAME_DATA.stadiumNamingSponsors || []).find((s) => s.id === sponsorId);
     if (!sp) return { ok: false, msg: "Sponsor bulunamadı." };
     if (getClubPrestige(state) < sp.minPrestige) {
       return { ok: false, msg: `Bu sponsorluk için kulüp prestiji en az ${sp.minPrestige} olmalı.` };
+    }
+    const sc = ensureSponsorContracts(state);
+    const isSame = state.stadiumSponsorId === sp.id;
+    if (isSame && sp.id !== "none" && sc.naming.daysLeft > 28) {
+      return { ok: false, msg: `Mevcut 6 aylık stadyum sponsorluğunun bitmesine ${sc.naming.daysLeft} gün var.` };
     }
     const club = state.clubs[state.userClubId];
     if (!club.baseStadiumName) club.baseStadiumName = club.stadiumName;
@@ -675,17 +765,23 @@ window.GameEngine = (function () {
 
     state.stadiumSponsorId = sp.id;
     club.stadiumName = sp.prefix ? `${sp.prefix} ${club.baseStadiumName}` : club.baseStadiumName;
+    sc.naming = {
+      daysLeft: SPONSOR_TERM_DAYS,
+      expired: false,
+      renewedCount: (sc.naming.renewedCount || 0) + 1
+    };
 
-    if (sp.signingBonus > 0 && !paidAlready) {
-      state.cash += sp.signingBonus;
+    if (sp.signingBonus > 0 && (!paidAlready || isSame)) {
+      const bonusCash = paidAlready ? Math.round(sp.signingBonus * 0.5) : sp.signingBonus;
+      state.cash += bonusCash;
       state.claimedNamingBonuses = state.claimedNamingBonuses || [];
-      state.claimedNamingBonuses.push(sp.id);
-      state.trust.fans = clamp(state.trust.fans + sp.fanEffect, 5, 100);
+      if (!paidAlready) state.claimedNamingBonuses.push(sp.id);
+      state.trust.fans = clamp(state.trust.fans + (paidAlready ? 0 : sp.fanEffect), 5, 100);
       saveGame(state);
-      return { ok: true, msg: `🏟️ Yeni stadyum adı: ${club.stadiumName}! Kasaya +${formatEuro(sp.signingBonus)} imza parası girdi.` };
+      return { ok: true, msg: `🏟️ ${club.stadiumName} (6 Aylık): Kasaya +${formatEuro(bonusCash)} imza/yenileme primi girdi!` };
     }
     saveGame(state);
-    return { ok: true, msg: `🏟️ Stadyum isim sponsorluğu güncellendi: ${club.stadiumName}` };
+    return { ok: true, msg: `🏟️ 6 aylık stadyum isim sponsorluğu güncellendi: ${club.stadiumName}` };
   }
 
   function signApparelSponsor(state, apparelId) {
@@ -694,9 +790,73 @@ window.GameEngine = (function () {
     if (getClubPrestige(state) < sp.minPrestige) {
       return { ok: false, msg: `Bu marka için kulüp prestiji en az ${sp.minPrestige} olmalı.` };
     }
+    const sc = ensureSponsorContracts(state);
+    const isSame = state.apparelSponsorId === sp.id;
+    if (isSame && sc.apparel.daysLeft > 28) {
+      return { ok: false, msg: `Mevcut 6 aylık tedarik sözleşmesinin bitmesine ${sc.apparel.daysLeft} gün var.` };
+    }
     state.apparelSponsorId = sp.id;
+    sc.apparel = {
+      daysLeft: SPONSOR_TERM_DAYS,
+      expired: false,
+      renewedCount: (sc.apparel.renewedCount || 0) + 1
+    };
     saveGame(state);
-    return { ok: true, msg: `👟 Yeni resmi forma tedarikçimiz ${sp.name} oldu!` };
+    return {
+      ok: true,
+      msg: isSame
+        ? `🔄 ${sp.name} ile 6 aylık forma tedarik anlaşması yenilendi!`
+        : `👟 Yeni resmi forma tedarikçimiz ${sp.name} oldu (6 aylık sözleşme)!`
+    };
+  }
+
+  function tickSponsorContractsDaily(state) {
+    const sc = ensureSponsorContracts(state);
+    if (!sc) return [];
+    const expiredNow = [];
+
+    const stepSlot = (key, isActive, label) => {
+      if (!isActive) return;
+      const slot = sc[key];
+      if (slot.daysLeft > 0) {
+        slot.daysLeft -= 1;
+        if (slot.daysLeft === 0) {
+          slot.expired = true;
+          expiredNow.push({ key, label });
+          if (key === "naming" && state.stadiumSponsorId && state.stadiumSponsorId !== "none") {
+            // 6 aylık dönem bittiğinde stadyum isim sponsorluğu yeniden imza/yenileme primine açılır
+            state.claimedNamingBonuses = (state.claimedNamingBonuses || []).filter((id) => id !== state.stadiumSponsorId);
+          }
+        }
+      }
+    };
+
+    stepSlot("shirt", Boolean(state.sponsorId), "Forma Göğüs Sponsorluğu");
+    stepSlot("naming", Boolean(state.stadiumSponsorId && state.stadiumSponsorId !== "none"), "Stadyum İsim Sponsorluğu");
+    stepSlot("apparel", Boolean(state.apparelSponsorId), "Resmi Forma Tedarikçisi");
+
+    if (expiredNow.length > 0) {
+      const names = expiredNow.map((x) => x.label).join(", ");
+      const clubName = state.clubs?.[state.userClubId]?.name || "Kulübümüz";
+      state.inbox = state.inbox || [];
+      state.inbox.unshift({
+        id: `sp_exp_${state.season}_${state.dayOfSeason}_${expiredNow.length}`,
+        week: state.week,
+        unread: true,
+        kind: "news",
+        title: `📑 6 Aylık Sponsorluk Yenileme Dönemi (${names})`,
+        body: `${names} için 6 aylık sözleşme süresi doldu! Yatırım → Sponsorluk sekmesinden yeni bir sponsor seçebilir veya mevcut anlaşmayı 6 ay daha yenileyebilirsiniz.`
+      });
+      pushSocialPost(state, {
+        handle: "@SporEkonomi",
+        author: "Spor Ekonomi Masası",
+        tag: "EKONOMİ",
+        category: "media",
+        tone: "info",
+        text: `📑 ${clubName} için 6 aylık ${names} sözleşmesi yenileme dönemine girdi. Yeni sponsor görüşmeleri kulislerde konuşuluyor! #Sponsorluk`
+      });
+    }
+    return expiredNow;
   }
 
   function launchSeasonTicketCampaign(state) {
@@ -1486,28 +1646,37 @@ window.GameEngine = (function () {
     }
 
     const sdOvr = state.staff?.sportDirector?.ovr || 60;
-    const sdDiscount = Math.max(0, (sdOvr - 45) * 0.0032);
+    const sdDiscount = Math.min(0.06, Math.max(0, (sdOvr - 50) * 0.0020));
     const skillDiscount = getChairmanSkillBonus(state, "buyDiscount");
+    const isYoungStar = p.age <= 22 && (p.pot || p.ovr) >= 84;
+    const isContractedClub = p.transferStatus === "club";
+
+    // Issue #9: Hem bonservisli hem kiralık transferde daha gerçekçi ve zorlayıcı kulüp beklentisi
     const baseFullAsk = p.transferStatus === "loan"
-      ? (p.askingPrice || Math.round(p.value * 0.09))
+      ? Math.max(p.askingPrice || 0, Math.round((p.value * 0.14) / 10000) * 10000)
       : isLoan
-        ? Math.max(50000, Math.round((p.value * (isMandatoryLoan ? 0.07 : 0.11)) / 10000) * 10000)
+        ? Math.max(75000, Math.round((p.value * (isMandatoryLoan ? 0.14 : 0.19)) / 10000) * 10000)
         : (p.askingPrice || p.value);
 
-    // Ezeli rakip kulüpten doğrudan oyuncu almaya çalışılırsa kulüp bonservis beklentisi %30 artar
+    // Satıcı kulüp direnci: listeye konmamış as oyuncular & genç yıldızlar kolay bırakılmaz!
+    const clubReluctance = isLoan
+      ? (p.transferStatus !== "loan" && p.ovr >= 78 && p.age >= 22 ? 1.22 : isContractedClub ? 1.12 : 1.0)
+      : (isYoungStar && isContractedClub ? 1.18 : isContractedClub ? 1.12 : 1.0);
+
+    // Ezeli rakip kulüpten doğrudan oyuncu almaya çalışılırsa kulüp bonservis beklentisi %35 artar
     const topDivClubs = (state.divisions[0]?.clubIds || []).slice(0, 4).map((cid) => state.clubs[cid]?.name);
     const isArchRival = topDivClubs.includes(state.clubs[state.userClubId]?.name) && topDivClubs.includes(p.sellerClub);
-    const rivalPremium = isArchRival ? 1.30 : 1.0;
+    const rivalPremium = isArchRival ? 1.35 : 1.0;
 
-    // Transfer Çalımı (Rival Chairman Hijack Duel) — OVR >= 78 yıldızlarda sadece mali & prestij olarak o oyuncuyu alabilecek gerçekçi kulüpler devreye girer!
+    // Transfer Çalımı (Rival Chairman Hijack Duel) — OVR >= 77 yıldızlarda sadece mali & prestij olarak o oyuncuyu alabilecek gerçekçi kulüpler devreye girer!
     const hijackShield = getChairmanSkillBonus(state, "hijackShield") > 0;
-    if (!neg.hijackResolved && !neg.hijackRival && !isLoan && p.ovr >= 78 && Math.random() < (hijackShield ? 0.12 : 0.34)) {
+    if (!neg.hijackResolved && !neg.hijackRival && !isLoan && p.ovr >= 77 && Math.random() < (hijackShield ? 0.16 : 0.42)) {
       const eligibleRivals = getEligibleHijackRivals(state, p, baseFullAsk);
       if (eligibleRivals.length > 0) {
         const localRivals = eligibleRivals.filter((r) => r.country === state.countryId);
         const rv = pick(localRivals.length && Math.random() < 0.55 ? localRivals : eligibleRivals);
-        const rawRivalBid = Math.round(((baseFullAsk * (hijackShield ? 1.06 : 1.14)) / 50000)) * 50000;
-        const maxClubCap = rv.maxBidEuro ? Math.min(Math.round((baseFullAsk * 1.24) / 50000) * 50000, rv.maxBidEuro) : Math.round((baseFullAsk * 1.24) / 50000) * 50000;
+        const rawRivalBid = Math.round(((baseFullAsk * (hijackShield ? 1.08 : 1.16)) / 50000)) * 50000;
+        const maxClubCap = rv.maxBidEuro ? Math.min(Math.round((baseFullAsk * 1.28) / 50000) * 50000, rv.maxBidEuro) : Math.round((baseFullAsk * 1.28) / 50000) * 50000;
         const bidEuro = Math.max(baseFullAsk, Math.min(Math.max(baseFullAsk, maxClubCap), Math.max(rawRivalBid, upfront + 250000)));
         neg.hijackRival = {
           chairmanName: rv.name,
@@ -1531,13 +1700,13 @@ window.GameEngine = (function () {
       }
     }
 
-    const instDiscountFactor = instWeeks === 40 ? 0.88 : instWeeks === 20 ? 0.94 : 1.0;
-    const effectiveClubOffer = upfront + swapCredit + Math.round(instTotal * instDiscountFactor) + Math.round(perfBonus * 0.65);
-    const sellOnCredit = !isLoan ? sellOn * 0.0045 : 0;
-    const buyOptPremium = wantBuyOption && !isMandatoryLoan ? Math.round(baseFullAsk * 0.16) : 0;
-    let minClubDemand = Math.round(baseFullAsk * rivalPremium * (0.95 - sdDiscount - skillDiscount - sellOnCredit)) + buyOptPremium;
+    const instDiscountFactor = instWeeks === 40 ? 0.80 : instWeeks === 20 ? 0.88 : 1.0;
+    const effectiveClubOffer = upfront + swapCredit + Math.round(instTotal * instDiscountFactor) + Math.round(perfBonus * 0.50);
+    const sellOnCredit = !isLoan ? sellOn * 0.0038 : 0;
+    const buyOptPremium = wantBuyOption && !isMandatoryLoan ? Math.round(baseFullAsk * 0.22) : 0;
+    let minClubDemand = Math.round(baseFullAsk * clubReluctance * rivalPremium * (1.06 - sdDiscount - skillDiscount - sellOnCredit)) + buyOptPremium;
     if (neg.hijackRival && !neg.hijackResolved) {
-      const hijackReq = Math.round(neg.hijackRival.bidEuro * (hijackShield ? 0.94 : 1.0));
+      const hijackReq = Math.round(neg.hijackRival.bidEuro * (hijackShield ? 0.96 : 1.02));
       minClubDemand = Math.max(minClubDemand, hijackReq);
     }
 
@@ -1546,7 +1715,7 @@ window.GameEngine = (function () {
       neg.hijackResolved = true;
       neg.stage = 2;
       const buyOptionFee = wantBuyOption
-        ? Math.round((p.value * (isMandatoryLoan ? 0.96 : 1.05)) / 10000) * 10000
+        ? Math.round((p.value * (isMandatoryLoan ? 1.02 : 1.12)) / 10000) * 10000
         : 0;
       neg.agreedClubTerms = {
         dealMode,
@@ -1572,9 +1741,9 @@ window.GameEngine = (function () {
       };
     }
 
-    const drop = Math.max(15, 34 - Math.round((sdOvr - 50) * 0.45));
+    const drop = Math.max(22, 42 - Math.round((sdOvr - 50) * 0.40));
     const nextPatience = Math.max(0, (neg.clubPatience ?? 100) - drop);
-    const gapNeeded = Math.max(0, minClubDemand - swapCredit - Math.round(instTotal * instDiscountFactor) - Math.round(perfBonus * 0.65));
+    const gapNeeded = Math.max(0, minClubDemand - swapCredit - Math.round(instTotal * instDiscountFactor) - Math.round(perfBonus * 0.50));
     const counterUpfront = Math.max(upfront + 5000, Math.ceil(gapNeeded / 5000) * 5000);
 
     const feedback = nextPatience <= 0
@@ -1765,16 +1934,20 @@ window.GameEngine = (function () {
       ? clamp((signingBonusOffer - expectedSignBonus) / Math.max(15000, p.wage * 40), -0.14, 0.14)
       : (signingBonusOffer > 0 ? 0.05 : 0);
 
-    const yearsMod = contractYears >= 4 && p.age >= 29 ? 0.96 : contractYears === 1 && !isLoan ? 1.06 : 1.0;
-    const loanWageFactor = isLoan ? 0.85 : 1.0;
+    const yearsMod = contractYears >= 4 && p.age >= 29 ? 0.96 : contractYears === 1 && !isLoan ? 1.08 : 1.0;
+    const loanWageFactor = isLoan ? 1.05 : 1.0;
     const visionaryBonus = agentProfile.id === "visionary" && contractYears >= 3 ? 0.98 : 1.0;
     const agentWageMod = (agentProfile.wageMod || 1.0) * visionaryBonus;
     const minAgentWage = Math.max(
-      350,
-      Math.round((p.wage * loanWageFactor * interest.wageMult * roleCheck.wageMod * agentWageMod * releaseDiscount * yearsMod * (0.97 - sdDiscount - bonusDiffRatio)) / 50) * 50
+      400,
+      Math.round((p.wage * loanWageFactor * interest.wageMult * roleCheck.wageMod * agentWageMod * releaseDiscount * yearsMod * (1.06 - sdDiscount - bonusDiffRatio)) / 50) * 50
     );
 
-    const minSignBonusRequired = isFree ? Math.round(expectedSignBonus * 0.75) : 0;
+    const minSignBonusRequired = isLoan
+      ? 0
+      : isFree
+        ? Math.round(expectedSignBonus * 0.85)
+        : Math.round(expectedSignBonus * 0.50);
 
     if (offerWage >= minAgentWage && signingBonusOffer >= minSignBonusRequired) {
       ensureV12Fields(state);
@@ -4508,6 +4681,7 @@ window.GameEngine = (function () {
       });
     }
 
+    ensureSponsorContracts(state);
     return state;
   }
 
@@ -7773,6 +7947,7 @@ window.GameEngine = (function () {
     const prevWin = getTransferWindowStatus(state);
     state.dayOfSeason += 1;
     syncCurrentLeagueWeek(state);
+    tickSponsorContractsDaily(state);
 
     const cal = getCalendarDate(state);
     const winStatus = getTransferWindowStatus(state);
@@ -8783,6 +8958,10 @@ window.GameEngine = (function () {
     resolvePresidentialElection,
     markNewspaperRead,
     applyEventChoice,
+    SPONSOR_TERM_DAYS,
+    signMainSponsor,
+    getSponsorContractStatus,
+    tickSponsorContractsDaily,
     signStadiumNamingSponsor,
     signApparelSponsor,
     launchSeasonTicketCampaign,

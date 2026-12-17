@@ -812,12 +812,50 @@ def run():
         assert like_after != like_before and "NaN" not in like_after, f"Social Hub in-place like failed: {like_before} -> {like_after}"
         page.click("#btn-modal-close")
         page.wait_for_timeout(100)
-        print("QA 16/16 PASS: Maç Öncesi & 3D Maç İçi Sonucu Atla (#7) ve Stabil Sosyal Medya Merkezi doğrulandı.")
+        print("QA 16/17 PASS: Maç Öncesi & 3D Maç İçi Sonucu Atla (#7) ve Stabil Sosyal Medya Merkezi doğrulandı.")
+
+        # CHECK 17: Issue #10 (Merged Newspaper -> Social Media & Transfer Exchange Hub) & Issue #8 (6-Month Sponsor Renewal UI)
+        assert page.locator('[data-home-agenda="paper"]').count() == 0, "Separate Gazete tab should be removed on Home screen (Issue #10)"
+        page.click("#btn-open-newspaper")
+        page.wait_for_selector("#social-hub-modal", timeout=10000)
+        assert page.locator("#social-hub-breaking").is_visible(), "Breaking headline card missing inside unified Social Media Hub"
+        page.click('[data-social-filter="market"]')
+        page.wait_for_selector("#social-hub-market", timeout=10000)
+        mkt_txt = page.text_content("#social-hub-market") or ""
+        assert "TRANSFER BORSASI" in mkt_txt and "NaN" not in mkt_txt, f"Transfer Borsası tab inside Social Hub invalid: {mkt_txt[:220]}"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(100)
+
+        # Issue #8: 6-month sponsor contract expiry & renewal UI
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            window.GameEngine.ensureV12Fields(s);
+            s.sponsorContracts.shirt.daysLeft = 0;
+            s.sponsorContracts.shirt.expired = true;
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('[data-nav="invest"]', timeout=15000)
+        page.click('[data-nav="invest"]')
+        page.wait_for_selector('[data-sub-inv="sponsors"]', timeout=10000)
+        page.click('[data-sub-inv="sponsors"]')
+        page.wait_for_selector("#badge-sponsor-shirt", timeout=10000)
+        shirt_badge = (page.text_content("#badge-sponsor-shirt") or "").strip()
+        assert "Süre Doldu" in shirt_badge, f"Expected expired shirt sponsor badge, got: {shirt_badge}"
+        active_sp_id = page.evaluate("() => window.GameEngine.loadGame().sponsorId")
+        renew_btn = page.locator(f'[data-pick-sponsor="{active_sp_id}"]')
+        assert renew_btn.is_enabled() and "6 Aylık Yenile" in (renew_btn.text_content() or ""), "Expired active sponsor should offer enabled 6-month renewal button"
+        renew_btn.click()
+        page.wait_for_timeout(150)
+        renewed_days = page.evaluate("() => window.GameEngine.loadGame().sponsorContracts.shirt.daysLeft")
+        renewed_badge = (page.text_content("#badge-sponsor-shirt") or "").strip()
+        assert renewed_days == 168 and "6 Ay kaldı" in renewed_badge, f"Sponsor renewal did not reset to 168 days: days={renewed_days}, badge={renewed_badge}"
+        print("QA 17/17 PASS: Birleşik Sosyal Medya & Transfer Borsası (#10) ve 6 Aylık Sponsorluk Yenilemesi (#8) doğrulandı.")
 
         browser.close()
 
     assert len(errors) == 0, f"Runtime errors detected: {errors}"
-    print("\n✅ ALL 16/16 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
+    print("\n✅ ALL 17/17 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
 
 
 if __name__ == "__main__":

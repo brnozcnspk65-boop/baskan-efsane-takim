@@ -272,7 +272,7 @@ function main() {
   assert.equal(st2.cash, cashBeforeDeal, "Reddedilen transferde kasa değişmemeli");
 
   const upfrontOk = 5000000;
-  const signOk = 100000;
+  const signOk = Math.max(500000, Math.round(sampleBuy.wage * 6));
   const expectedComm = E.calcAgentCommission(st2, sampleBuy, { isFree: false, isLoan: false, dealMode: "buy", upfront: upfrontOk, instTotal: 0, offerWage: Math.round(sampleBuy.wage * 2.5), contractYears: 3, signingBonusOffer: signOk });
   const resOk = E.submitPlayerContractStage2(st2, {
     ...negShort,
@@ -624,7 +624,94 @@ function main() {
   assert.equal(E.likeSocialPost(stSoc, stSoc.socialFeed[0].id).ok, true, "Normalize edilen eski gönderi beğenilebilmeli");
   console.log(`BALANCE-13 PASS: Maç gerçekçiliği (Bayern ${bayernWins}/${totalSim}, Köy ${villageWins}/${totalSim}), Sonucu Atla ve Sosyal Medya stabilitesi doğrulandı.`);
 
-  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION, V16/V17 EVO-001..007 & ISSUES #1-#7 TESTS PASSED!");
+  // 14. Issue #8 (6 Aylık Sponsorluk Yenilemesi) & Issue #9 (Zorlaştırılmış Transfer ve Kiralama Pazarlığı)
+  const stSp = E.buildNewGameState({ countryId: "TR", tierIndex: 0, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+  const namingPick = D.stadiumNamingSponsors.find((s) => s.id !== "none" && E.getClubPrestige(stSp) >= s.minPrestige);
+  if (namingPick) assert.equal(E.signStadiumNamingSponsor(stSp, namingPick.id).ok, true, "Stadyum isim sponsoru imzalanabilmeli");
+  const spInit = E.getSponsorContractStatus(stSp);
+  assert.equal(spInit.termDays, 168, "Sponsorluk süresi 6 ay (168 gün) olmalı");
+  assert.equal(spInit.shirt.daysLeft, 168, "Göğüs sponsoru 168 gün ile başlamalı");
+  assert.equal(spInit.shirt.canRenewSame, false, "Yeni imzalanan göğüs sponsoru hemen tekrar yenilenememeli");
+  assert.equal(spInit.apparel.daysLeft, 168, "Forma tedarikçisi 168 gün ile başlamalı");
+  const inboxBeforeExp = stSp.inbox.length;
+  for (let d = 0; d < E.SPONSOR_TERM_DAYS; d++) {
+    E.tickSponsorContractsDaily(stSp);
+  }
+  const spExpired = E.getSponsorContractStatus(stSp);
+  assert.equal(spExpired.shirt.expired, true, "168 gün sonunda göğüs sponsoru süresi dolmalı");
+  assert.equal(spExpired.shirt.daysLeft, 0, "Süresi dolan göğüs sponsorunda 0 gün kalmalı");
+  assert.equal(spExpired.shirt.canRenewSame, true, "Süresi dolan göğüs sponsoru yenilenebilir olmalı");
+  assert.equal(spExpired.apparel.expired, true, "168 gün sonunda forma tedarikçisi süresi dolmalı");
+  if (namingPick) assert.equal(spExpired.naming.expired, true, "168 gün sonunda stadyum isim sponsoru süresi dolmalı");
+  assert.ok(stSp.inbox.length > inboxBeforeExp, "Süresi dolan sponsorluk için Gelen Kutusu bildirimi düşmeli");
+
+  assert.equal(E.signMainSponsor(stSp, stSp.sponsorId).ok, true, "Süresi dolan göğüs sponsoru 6 aylık yenilenebilmeli");
+  assert.equal(E.signApparelSponsor(stSp, stSp.apparelSponsorId).ok, true, "Süresi dolan forma tedarikçisi 6 aylık yenilenebilmeli");
+  if (namingPick) assert.equal(E.signStadiumNamingSponsor(stSp, namingPick.id).ok, true, "Süresi dolan stadyum isim sponsoru 6 aylık yenilenebilmeli");
+  const spRenewed = E.getSponsorContractStatus(stSp);
+  assert.equal(spRenewed.shirt.daysLeft, 168, "Yenilenen göğüs sponsoru 168 güne sıfırlanmalı");
+  assert.equal(spRenewed.shirt.expired, false, "Yenilenen göğüs sponsoru aktif olmalı");
+  assert.equal(spRenewed.apparel.daysLeft, 168, "Yenilenen forma tedarikçisi 168 güne sıfırlanmalı");
+
+  // Issue #9: Daha zor bonservis ve kiralama pazarlığı
+  const stHard = E.buildNewGameState({ countryId: "TR", tierIndex: 0, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+  stHard.cash = 150000000;
+  const hardTarget = stHard.transferPool.find((p) =>
+    p.transferStatus === "club" && p.ovr >= 74 && p.ovr <= 80 && p.askingPrice >= 5000000 &&
+    E.getPlayerTransferInterest(stHard, p).code !== "no"
+  );
+  assert.ok(hardTarget, "Zorluk testi için sözleşmeli hedef oyuncu bulunmalı");
+  const lowBuy = E.submitClubOfferStage1(stHard, {
+    player: hardTarget,
+    dealMode: "buy",
+    offerFee: Math.round(hardTarget.askingPrice * 0.85),
+    installmentWeeks: 0,
+    installmentTotal: 0,
+    sellOn: 0,
+    perfBonus: 0,
+    clubPatience: 100
+  });
+  assert.equal(lowBuy.clubAccepted, false, "Sözleşmeli as oyuncuda %85 teklif artık kabul edilmemeli");
+
+  const lowLoan = E.submitClubOfferStage1(stHard, {
+    player: hardTarget,
+    dealMode: "loan_opt",
+    offerFee: Math.round(hardTarget.value * 0.08),
+    loanBuyOption: true,
+    clubPatience: 100
+  });
+  assert.equal(lowLoan.clubAccepted, false, "Sözleşmeli oyuncuda %8 düşük kiralama bedeli kabul edilmemeli");
+  assert.ok((lowLoan.counterClub?.offerFee || 0) >= Math.round(hardTarget.value * 0.14), `Kiralama karşı teklifi gerçekçi biçimde yüksek olmalı: ${lowLoan.counterClub?.offerFee}`);
+
+  // Aşama 2 kiralama maaş zorluğu: %85 maaş teklifi kabul edilmemeli
+  const lowLoanWage = E.submitPlayerContractStage2(stHard, {
+    player: hardTarget,
+    clubAgreed: true,
+    agreedClubTerms: {
+      dealMode: "loan_opt",
+      isLoan: true,
+      isMandatoryLoan: false,
+      upfront: lowLoan.counterClub?.offerFee || Math.round(hardTarget.value * 0.2),
+      instWeeks: 0,
+      instTotal: 0,
+      sellOn: 0,
+      perfBonus: 0,
+      wantBuyOption: true,
+      buyOptionFee: Math.round(hardTarget.value * 1.15)
+    },
+    squadRole: "starter",
+    offerWage: Math.round(hardTarget.wage * 0.85),
+    signingBonusOffer: 0,
+    contractYears: 1,
+    releaseClauseMult: 0,
+    playerPatience: 100
+  });
+  assert.equal(lowLoanWage.accepted, false, "Kiralamada oyuncunun maaşının %85'i artık kabul edilmemeli");
+  assertFiniteNumbers(stSp, "Post-Issue8-Sponsors");
+  assertFiniteNumbers(stHard, "Post-Issue9-Transfers");
+  console.log("BALANCE-14 PASS: 6 aylık (168 gün) sponsorluk yenilemesi (#8) ve zorlaştırılmış bonservis/kiralama pazarlığı (#9) doğrulandı.");
+
+  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION, V16/V17 EVO-001..007 & ISSUES #1-#10 TESTS PASSED!");
 }
 
 main();
