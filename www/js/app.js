@@ -278,6 +278,13 @@
   }
 
   const FEEDBACK_REPO_ISSUES_URL = "https://github.com/brnozcnspk65-boop/baskan-efsane-takim/issues/new";
+  // Google Apps Script Web Uygulaması URL'si tanımlandığında oyuncular GitHub üyeliği olmadan tek tıkla doğrudan gönderebilir
+  const FEEDBACK_BRIDGE_URL = "";
+
+  function getActiveFeedbackBridgeUrl() {
+    const dyn = typeof window !== "undefined" ? String(window.BASKAN_FEEDBACK_BRIDGE_URL || "").trim() : "";
+    return dyn || FEEDBACK_BRIDGE_URL;
+  }
 
   function buildPlayerFeedbackIssueUrl({ kind, title, body, contextState }) {
     const bInfo = getBuildInfo();
@@ -304,6 +311,8 @@
       body: fullBody
     });
     return {
+      title: cleanTitle,
+      body: fullBody,
       url: `${FEEDBACK_REPO_ISSUES_URL}?${params.toString()}`,
       plainText: `${cleanTitle}\n\n${fullBody}`
     };
@@ -312,6 +321,8 @@
   function openPlayerFeedbackDialog(contextState) {
     document.getElementById("player-feedback-overlay")?.remove();
     const bInfo = getBuildInfo();
+    const bridgeUrl = getActiveFeedbackBridgeUrl();
+    const hasDirectBridge = Boolean(bridgeUrl);
     const overlay = document.createElement("div");
     overlay.id = "player-feedback-overlay";
     overlay.className = "modal-backdrop";
@@ -323,7 +334,9 @@
           <span class="badge-chip chip-gold" style="font-size:10.5px;">v${bInfo.version}</span>
         </div>
         <p style="margin:0 0 10px; font-size:11.5px; color:var(--text-secondary); line-height:1.4;">
-          İstediğiniz yeni özelliği, denge önerisini veya gördüğünüz hatayı yazın. İsteğiniz geliştirme kuyruğuna kaydedilir ve sonraki güncellemelerde oyuna eklenir.
+          ${hasDirectBridge
+            ? "Üyelik veya giriş gerekmez! İstediğiniz yeni özelliği, denge önerisini veya gördüğünüz hatayı yazıp tek tıkla doğrudan gönderin."
+            : "İstediğiniz yeni özelliği, denge önerisini veya gördüğünüz hatayı yazın. İsteğiniz geliştirme kuyruğuna kaydedilir ve sonraki güncellemelerde oyuna eklenir."}
         </p>
         <div class="list-stack" style="gap:8px;">
           <label style="font-size:11.5px; font-weight:700; color:#e2e8f0;">
@@ -342,7 +355,10 @@
             Detaylı Açıklama
             <textarea id="fb-body" rows="4" class="form-input" maxlength="1500" placeholder="Ne olmasını istediğinizi kısaca anlatın..." style="margin-top:4px; width:100%; resize:vertical; font-family:inherit;"></textarea>
           </label>
-          <button id="btn-fb-submit-gh" type="button" class="btn btn-gold btn-block">🚀 İsteği Kuyruğa Gönder (GitHub)</button>
+          <div id="fb-status-msg" style="display:none; font-size:11.5px; padding:8px 10px; border-radius:8px; line-height:1.4;"></div>
+          <button id="btn-fb-submit-gh" type="button" class="btn btn-gold btn-block">
+            ${hasDirectBridge ? "🚀 İsteği Gönder (Üyelik Gerekmez)" : "🚀 İsteği Kuyruğa Gönder (GitHub)"}
+          </button>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
             <button id="btn-fb-copy" type="button" class="btn btn-secondary btn-sm">📋 Metni Kopyala</button>
             <button id="btn-fb-close" type="button" class="btn btn-secondary btn-sm">Kapat</button>
@@ -362,17 +378,70 @@
       contextState
     });
 
-    overlay.querySelector("#btn-fb-submit-gh").onclick = () => {
+    const setStatus = (text, isErr = false) => {
+      const box = overlay.querySelector("#fb-status-msg");
+      if (!box) return;
+      box.style.display = "block";
+      box.style.background = isErr ? "rgba(239,68,68,0.16)" : "rgba(16,185,129,0.18)";
+      box.style.border = isErr ? "1px solid rgba(239,68,68,0.45)" : "1px solid rgba(52,211,153,0.45)";
+      box.style.color = isErr ? "#fecaca" : "#a7f3d0";
+      box.textContent = text;
+    };
+
+    const submitBtn = overlay.querySelector("#btn-fb-submit-gh");
+    submitBtn.onclick = async () => {
       const titleVal = overlay.querySelector("#fb-title").value.trim();
       if (!titleVal) {
         showToast("Lütfen önce kısa bir başlık yazın.");
         overlay.querySelector("#fb-title").focus();
         return;
       }
-      const { url } = getPayload();
-      overlay.dataset.lastIssueUrl = url;
-      window.open(url, "_blank", "noopener,noreferrer");
-      showToast("İstek sayfası açıldı! Gönder butonuna basıp kuyruğa ekleyin.");
+      const payload = getPayload();
+      overlay.dataset.lastIssueUrl = payload.url;
+
+      const activeBridge = getActiveFeedbackBridgeUrl();
+      if (!activeBridge) {
+        window.open(payload.url, "_blank", "noopener,noreferrer");
+        showToast("İstek sayfası açıldı! Gönder butonuna basıp kuyruğa ekleyin.");
+        return;
+      }
+
+      const lastSent = Number(localStorage.getItem("baskan_last_fb_ts") || "0");
+      const waitSec = Math.ceil((20000 - (Date.now() - lastSent)) / 1000);
+      if (waitSec > 0) {
+        setStatus(`Lütfen yeni bir istek göndermeden önce ${waitSec} saniye bekleyin.`, true);
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "⏳ Gönderiliyor...";
+      try {
+        const resp = await fetch(activeBridge, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ title: payload.title, body: payload.body })
+        });
+        const data = await resp.json().catch(() => ({ ok: resp.ok }));
+        if (data && data.ok) {
+          localStorage.setItem("baskan_last_fb_ts", String(Date.now()));
+          overlay.dataset.lastBridgeStatus = "sent";
+          const numTag = data.issueNumber ? ` (#${data.issueNumber})` : "";
+          setStatus(`✅ İsteğiniz başarıyla geliştirme kuyruğuna eklendi${numTag}! Teşekkürler Sayın Başkan.`);
+          showToast(`✅ İsteğiniz alındı${numTag}!`);
+          overlay.querySelector("#fb-title").value = "";
+          overlay.querySelector("#fb-body").value = "";
+          submitBtn.textContent = "✅ Gönderildi!";
+          setTimeout(() => { if (document.body.contains(overlay)) closeFn(); }, 1600);
+        } else {
+          setStatus(data?.error || "Gönderim sırasında bir sorun oluştu. Metni kopyalayabilir veya tekrar deneyebilirsiniz.", true);
+          submitBtn.disabled = false;
+          submitBtn.textContent = "🚀 Tekrar Gönder (Üyelik Gerekmez)";
+        }
+      } catch (_err) {
+        setStatus("Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin veya metni kopyalayın.", true);
+        submitBtn.disabled = false;
+        submitBtn.textContent = "🚀 Tekrar Gönder (Üyelik Gerekmez)";
+      }
     };
 
     overlay.querySelector("#btn-fb-copy").onclick = () => {
@@ -943,6 +1012,54 @@
     renderLiveMatchView();
   }
 
+  function skipMatchToResultFromHome() {
+    resetDaySpamGuard();
+    const res = E.simulateMatchToResult(state);
+    if (!res.ok) {
+      showToast(res.msg || "Maç simüle edilemedi.");
+      return;
+    }
+    const { session, summary } = res;
+    SFX?.playWhistle?.("fulltime");
+    if (summary?.wonMajorTrophy || summary?.trophyWon || summary?.cupWon) {
+      SFX?.playTrophyFanfare?.();
+    }
+    const penNote = session.penText ? ` (${session.penText})` : "";
+    showToast(`⚡ MS: ${session.homeClub.short} ${session.hg} - ${session.ag} ${session.awayClub.short}${penNote}`);
+    if (summary?.jobCrisis) {
+      activeModal = { type: "jobOffers", data: summary.jobCrisis };
+    } else if (summary?.seasonSummary) {
+      activeModal = { type: "seasonEnd", data: summary.seasonSummary };
+    } else if (summary?.matchReport) {
+      activeModal = { type: "matchReport", data: summary.matchReport };
+    }
+    renderApp();
+  }
+
+  function skipLiveMatchToResult() {
+    if (!liveSession || liveSession.finished) return;
+    resetDaySpamGuard();
+    if (liveTimer) {
+      clearTimeout(liveTimer);
+      clearInterval(liveTimer);
+      liveTimer = null;
+    }
+    livePaused = false;
+    liveSubOutId = null;
+    const decSlot = document.getElementById("live-decision-slot");
+    const subSlot = document.getElementById("live-sub-slot");
+    if (decSlot) decSlot.innerHTML = "";
+    if (subSlot) subSlot.innerHTML = "";
+    SFX?.stopAmbience?.();
+    S3D.stopLiveMatch();
+    const res = E.simulateMatchToResult(state, liveSession);
+    if (!res.ok) return;
+    SFX?.playWhistle?.("fulltime");
+    if (res.summary?.trophyWon || res.summary?.cupWon) SFX?.playTrophyFanfare?.();
+    updateLiveMatchHUD();
+    renderFulltimeControls(res.summary);
+  }
+
   function showGoalBroadcastOverlay(scorerText) {
     const ov = document.getElementById("fc-goal-overlay");
     const sc = document.getElementById("fc-goal-scorer");
@@ -1382,14 +1499,17 @@
         <div id="live-decision-slot"></div>
         <div id="live-sub-slot"></div>
 
-        <div id="live-action-slot" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div id="live-action-slot" style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
           <div class="sub-tabs">
             <button class="sub-tab active" data-spd="1">1x</button>
             <button class="sub-tab" data-spd="2">2x</button>
             <button class="sub-tab" data-spd="4">4x</button>
             <button id="btn-live-pause" class="sub-tab" type="button">Duraklat</button>
           </div>
-          <button id="btn-open-live-sub" class="btn btn-secondary btn-sm" type="button" style="min-height:32px; padding:4px 9px; font-size:11px;">🔄 Değişiklik (${s.subsUsed}/${s.maxSubs})</button>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <button id="btn-open-live-sub" class="btn btn-secondary btn-sm" type="button" style="min-height:32px; padding:4px 8px; font-size:11px;">🔄 Değişiklik (${s.subsUsed}/${s.maxSubs})</button>
+            <button id="btn-live-skip-result" class="btn btn-gold btn-sm" type="button" style="min-height:32px; padding:4px 9px; font-size:11px;" title="Maçı doğrudan sonuca atla">⏭️ Sonuca Atla</button>
+          </div>
         </div>
 
         <div id="live-tactics-wrap" class="live-tactics-bar">
@@ -1456,6 +1576,7 @@
 
     rootEl.querySelectorAll("[data-spd]").forEach((btn) => { btn.onclick = () => setLiveTimerSpeed(Number(btn.dataset.spd)); });
     document.getElementById("btn-live-pause")?.addEventListener("click", toggleLiveMatchPause);
+    document.getElementById("btn-live-skip-result")?.addEventListener("click", skipLiveMatchToResult);
     document.getElementById("btn-open-live-sub")?.addEventListener("click", () => {
       if (!liveSession || liveSession.finished || liveSession.pendingDecision) return;
       if (liveSession.subsUsed >= liveSession.maxSubs) {
@@ -1578,18 +1699,22 @@
         showToast(E.applyHalftimeSpeech(state, liveSession, btn.dataset.ht));
         SFX?.playWhistle("kickoff");
         document.getElementById("live-action-slot").outerHTML = `
-          <div id="live-action-slot" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <div id="live-action-slot" style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
             <div class="sub-tabs">
               <button class="sub-tab ${liveSpeed === 1 ? "active" : ""}" data-spd="1">1x</button>
               <button class="sub-tab ${liveSpeed === 2 ? "active" : ""}" data-spd="2">2x</button>
               <button class="sub-tab ${liveSpeed === 4 ? "active" : ""}" data-spd="4">4x</button>
               <button id="btn-live-pause" class="sub-tab" type="button">Duraklat</button>
             </div>
-            <button id="btn-open-live-sub" class="btn btn-secondary btn-sm" type="button" style="min-height:32px; padding:4px 9px; font-size:11px;">🔄 Değişiklik (${liveSession.subsUsed}/${liveSession.maxSubs})</button>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <button id="btn-open-live-sub" class="btn btn-secondary btn-sm" type="button" style="min-height:32px; padding:4px 8px; font-size:11px;">🔄 Değişiklik (${liveSession.subsUsed}/${liveSession.maxSubs})</button>
+              <button id="btn-live-skip-result" class="btn btn-gold btn-sm" type="button" style="min-height:32px; padding:4px 9px; font-size:11px;" title="Maçı doğrudan sonuca atla">⏭️ Sonuca Atla</button>
+            </div>
           </div>
         `;
         document.querySelectorAll("[data-spd]").forEach((b) => { b.onclick = () => setLiveTimerSpeed(Number(b.dataset.spd)); });
         document.getElementById("btn-live-pause")?.addEventListener("click", toggleLiveMatchPause);
+        document.getElementById("btn-live-skip-result")?.addEventListener("click", skipLiveMatchToResult);
         document.getElementById("btn-open-live-sub")?.addEventListener("click", () => {
           if (!liveSession || liveSession.finished || liveSession.pendingDecision) return;
           if (liveSession.subsUsed >= liveSession.maxSubs) { showToast("5 değişiklik hakkınızın tamamını kullandınız."); return; }
@@ -1910,9 +2035,14 @@
               : `<button id="btn-open-press" type="button" class="btn btn-secondary btn-sm" style="flex:1; min-height:34px; font-size:11.5px;">🎙️ Basın Toplantısı</button>`
             }
           </div>
-          <button id="btn-play-3d" class="btn ${isSpecial || isDerby ? "btn-gold" : "btn-primary"} single-day-cta">
-            ${UI_SVG.play}<span>${isDerby ? "🔥 3D Derbi Yayınına Çık" : isSpecial ? "3D Kupa Yayınına Geç" : "3D Canlı Maça Çık"}</span>
-          </button>
+          <div style="display:grid; grid-template-columns:1fr auto; gap:7px;">
+            <button id="btn-play-3d" class="btn ${isSpecial || isDerby ? "btn-gold" : "btn-primary"} single-day-cta">
+              ${UI_SVG.play}<span>${isDerby ? "🔥 3D Derbi Yayınına Çık" : isSpecial ? "3D Kupa Yayınına Geç" : "3D Canlı Maça Çık"}</span>
+            </button>
+            <button id="btn-skip-match-result" type="button" class="btn btn-secondary single-day-cta" style="padding:0 12px; font-size:12px; white-space:nowrap;" title="Maçı hızlı simüle et ve doğrudan sonuca geç">
+              ⚡ Sonucu Atla
+            </button>
+          </div>
         </section>
       `;
     } else {
@@ -3671,114 +3801,174 @@
   /* ========================================================================
      MODALLAR: GAZETE, 2 AŞAMALI PAZARLIK, BÜTÇELİ KONGRE, OYUNCU & PERSONEL
      ======================================================================== */
+  function renderSocialHubInnerHTML() {
+    E.ensureV12Fields(state);
+    const sum = E.getSocialHubSummary(state);
+    const curCat = activeModal?.filter || "all";
+    const allPosts = state.socialFeed || [];
+    const shownPosts = curCat === "all"
+      ? allPosts
+      : allPosts.filter((p) => (p.category || "fan") === curCat);
+    const campaigns = E.PRESIDENT_SOCIAL_CAMPAIGNS || [];
+    const deltaStr = sum.followersDelta >= 0
+      ? `+${sum.followersDelta.toLocaleString("tr-TR")}`
+      : `${sum.followersDelta.toLocaleString("tr-TR")}`;
+    const catCount = (cat) => cat === "all"
+      ? allPosts.length
+      : allPosts.filter((p) => (p.category || "fan") === cat).length;
+
+    return `
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:7px;">
+          <h2 class="card-title" style="margin:0;">📱 Sosyal Medya Merkezi</h2>
+          <span class="social-verified-badge" title="Doğrulanmış Resmi Kulüp Hesabı">✓</span>
+        </div>
+        <button id="btn-modal-close" class="icon-btn" type="button">✕</button>
+      </div>
+
+      <div class="social-profile-hero tabular">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <div style="min-width:0;">
+            <div style="font-size:15px; font-weight:800; color:#fff; display:flex; align-items:center; gap:5px;">
+              <span>${sum.clubName}</span>
+              <span class="social-verified-badge">✓</span>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-secondary);">${sum.handle} • Başkan: ${state.chairmanName}</div>
+          </div>
+          <span class="badge-chip ${sum.sentiment.tone === "bad" ? "chip-red" : sum.sentiment.tone === "good" ? "chip-green" : "chip-gold"}">
+            ${sum.sentiment.icon} ${sum.sentiment.label} (${sum.sentimentScore}/100)
+          </span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:10px;">
+          <div class="social-stat-box">
+            <div style="font-size:10px; color:var(--text-secondary);">Takipçi</div>
+            <div id="social-hub-followers" style="font-size:15px; font-weight:800; color:#fff;">${sum.followersFormatted}</div>
+            <div style="font-size:9.5px; color:${sum.followersDelta >= 0 ? "var(--emerald)" : "var(--crimson)"}; font-weight:700;">${deltaStr}</div>
+          </div>
+          <div class="social-stat-box">
+            <div style="font-size:10px; color:var(--text-secondary);">Taraftar Güveni</div>
+            <div style="font-size:15px; font-weight:800; color:var(--gold);">%${Math.round(state.trust?.fans || 0)}</div>
+            <div style="font-size:9.5px; color:var(--text-muted);">Tribün Nabzı</div>
+          </div>
+          <div class="social-stat-box">
+            <div style="font-size:10px; color:var(--text-secondary);">Medya İlişkisi</div>
+            <div style="font-size:15px; font-weight:800; color:var(--sky);">%${Math.round(state.trust?.media || 0)}</div>
+            <div style="font-size:9.5px; color:var(--text-muted);">${sum.postsCount} Gönderi</div>
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:9px;">
+          ${sum.trends.map((tr) => `<span class="social-trend-pill">${tr}</span>`).join("")}
+        </div>
+      </div>
+
+      <div class="surface-card" style="padding:10px; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
+          <strong style="font-size:12px; color:var(--gold);">📢 Başkan Resmi Paylaşım Stüdyosu</strong>
+          <span style="font-size:10.5px; color:${sum.canPublish ? "var(--emerald)" : "var(--text-muted)"}; font-weight:700;">
+            ${sum.canPublish ? "Paylaşıma Hazır" : `${sum.cooldownLeft} gün bekleme`}
+          </span>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          ${campaigns.map((c) => `
+            <button type="button" class="social-compose-btn" data-social-post="${c.id}" ${!sum.canPublish ? "disabled" : ""}>
+              <div style="font-weight:800; font-size:11.5px; color:#fff;">${c.icon} ${c.title}</div>
+              <div style="font-size:10px; color:var(--text-secondary); margin-top:2px; line-height:1.3;">${c.desc}</div>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="sub-tabs" style="margin-bottom:8px;">
+        <button type="button" class="sub-tab ${curCat === "all" ? "active" : ""}" data-social-filter="all">Tümü (${catCount("all")})</button>
+        <button type="button" class="sub-tab ${curCat === "official" ? "active" : ""}" data-social-filter="official">Resmi (${catCount("official")})</button>
+        <button type="button" class="sub-tab ${curCat === "fan" ? "active" : ""}" data-social-filter="fan">Taraftar (${catCount("fan")})</button>
+        <button type="button" class="sub-tab ${curCat === "transfer" ? "active" : ""}" data-social-filter="transfer">Transfer (${catCount("transfer")})</button>
+        <button type="button" class="sub-tab ${curCat === "media" ? "active" : ""}" data-social-filter="media">Medya (${catCount("media")})</button>
+      </div>
+
+      <div id="social-hub-feed" class="list-stack" style="gap:7px;">
+        ${shownPosts.length
+          ? shownPosts.slice(0, 25).map((post) => `
+            <div class="social-card ${post.tone || "neutral"}">
+              <div class="social-meta">
+                <span><strong style="color:#fff;">${post.author}</strong>${post.verified ? ` <span class="social-verified-badge">✓</span>` : ""} <span class="social-handle">${post.handle}</span></span>
+                <span class="badge-chip ${post.tone === "bad" ? "chip-red" : post.tone === "good" ? "chip-green" : "chip-gold"}" style="font-size:9px; padding:1px 6px;">${post.tag}</span>
+              </div>
+              <div class="social-text">${String(post.text || "").replace(/(#[A-Za-z0-9ÇçĞğİıÖöŞşÜü]+)/g, `<span style="color:var(--sky); font-weight:700;">$1</span>`)}</div>
+              <div class="social-foot">
+                <span>${post.dateText || ""}</span>
+                <span style="display:flex; align-items:center; gap:10px;">
+                  <span>💬 ${(post.replies || 0).toLocaleString("tr-TR")}</span>
+                  <span>🔁 ${(post.retweets || 0).toLocaleString("tr-TR")}</span>
+                  <button type="button" class="social-like-btn ${post.liked ? "liked" : ""}" data-social-like="${post.id}">${post.liked ? "❤️" : "🤍"} ${(post.likes || 0).toLocaleString("tr-TR")}</button>
+                </span>
+              </div>
+            </div>
+          `).join("")
+          : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px;">Bu kategoride henüz paylaşım yok.</div>`}
+      </div>
+    `;
+  }
+
+  function bindSocialHubModalEvents(modalEl) {
+    if (!modalEl) return;
+    modalEl.querySelector("#btn-modal-close")?.addEventListener("click", () => {
+      activeModal = null;
+      renderApp();
+    });
+    modalEl.querySelectorAll("[data-social-filter]").forEach((btn) => {
+      btn.onclick = () => {
+        if (activeModal?.type === "socialHub") {
+          activeModal.filter = btn.dataset.socialFilter || "all";
+          refreshSocialHubModalInPlace(false);
+        }
+      };
+    });
+    modalEl.querySelectorAll("[data-social-like]").forEach((btn) => {
+      btn.onclick = () => {
+        resetDaySpamGuard();
+        SFX?.playClick?.();
+        const res = E.likeSocialPost(state, btn.dataset.socialLike);
+        if (res.msg) showToast(res.msg);
+        refreshSocialHubModalInPlace(true);
+      };
+    });
+    modalEl.querySelectorAll("[data-social-post]").forEach((btn) => {
+      btn.onclick = () => {
+        resetDaySpamGuard();
+        const res = E.publishPresidentSocialPost(state, btn.dataset.socialPost);
+        if (res.ok) SFX?.playSkillUnlock?.();
+        else SFX?.playClick?.();
+        showToast(res.msg);
+        if (res.ok && activeModal?.type === "socialHub") {
+          activeModal.filter = "all";
+        }
+        refreshSocialHubModalInPlace(false);
+      };
+    });
+  }
+
+  function refreshSocialHubModalInPlace(preserveScroll = true) {
+    const modalEl = document.getElementById("social-hub-modal");
+    if (!modalEl || activeModal?.type !== "socialHub") {
+      renderApp();
+      return;
+    }
+    const prevScroll = preserveScroll ? modalEl.scrollTop : 0;
+    modalEl.innerHTML = renderSocialHubInnerHTML();
+    bindSocialHubModalEvents(modalEl);
+    if (preserveScroll) modalEl.scrollTop = prevScroll;
+  }
+
   function renderModalHTML(userClub) {
     if (!activeModal) return "";
 
     /* GELİŞMİŞ SOSYAL MEDYA MERKEZİ MODALI */
     if (activeModal.type === "socialHub") {
-      const sum = E.getSocialHubSummary(state);
-      const curCat = activeModal.filter || "all";
-      const allPosts = state.socialFeed || [];
-      const shownPosts = curCat === "all"
-        ? allPosts
-        : allPosts.filter((p) => (p.category || "fan") === curCat);
-      const campaigns = E.PRESIDENT_SOCIAL_CAMPAIGNS || [];
-      const deltaStr = sum.followersDelta >= 0
-        ? `+${sum.followersDelta.toLocaleString("tr-TR")}`
-        : `${sum.followersDelta.toLocaleString("tr-TR")}`;
-
       return `
         <div class="modal-backdrop" id="modal-close-bg">
           <div id="social-hub-modal" class="modal-sheet" onclick="event.stopPropagation()" style="max-height:88vh; overflow-y:auto;">
-            <div class="modal-header">
-              <div style="display:flex; align-items:center; gap:7px;">
-                <h2 class="card-title" style="margin:0;">📱 Sosyal Medya Merkezi</h2>
-                <span class="social-verified-badge" title="Doğrulanmış Resmi Kulüp Hesabı">✓</span>
-              </div>
-              <button id="btn-modal-close" class="icon-btn" type="button">✕</button>
-            </div>
-
-            <div class="social-profile-hero tabular">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-                <div style="min-width:0;">
-                  <div style="font-size:15px; font-weight:800; color:#fff; display:flex; align-items:center; gap:5px;">
-                    <span>${sum.clubName}</span>
-                    <span class="social-verified-badge">✓</span>
-                  </div>
-                  <div style="font-size:11.5px; color:var(--text-secondary);">${sum.handle} • Başkan: ${state.chairmanName}</div>
-                </div>
-                <span class="badge-chip ${sum.sentiment.tone === "bad" ? "chip-red" : sum.sentiment.tone === "good" ? "chip-green" : "chip-gold"}">
-                  ${sum.sentiment.icon} ${sum.sentiment.label} (${sum.sentimentScore}/100)
-                </span>
-              </div>
-              <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:10px;">
-                <div class="social-stat-box">
-                  <div style="font-size:10px; color:var(--text-secondary);">Takipçi</div>
-                  <div id="social-hub-followers" style="font-size:15px; font-weight:800; color:#fff;">${sum.followersFormatted}</div>
-                  <div style="font-size:9.5px; color:${sum.followersDelta >= 0 ? "var(--emerald)" : "var(--crimson)"}; font-weight:700;">${deltaStr}</div>
-                </div>
-                <div class="social-stat-box">
-                  <div style="font-size:10px; color:var(--text-secondary);">Taraftar Güveni</div>
-                  <div style="font-size:15px; font-weight:800; color:var(--gold);">%${Math.round(state.trust?.fans || 0)}</div>
-                  <div style="font-size:9.5px; color:var(--text-muted);">Tribün Nabzı</div>
-                </div>
-                <div class="social-stat-box">
-                  <div style="font-size:10px; color:var(--text-secondary);">Medya İlişkisi</div>
-                  <div style="font-size:15px; font-weight:800; color:var(--sky);">%${Math.round(state.trust?.media || 0)}</div>
-                  <div style="font-size:9.5px; color:var(--text-muted);">${sum.postsCount} Gönderi</div>
-                </div>
-              </div>
-              <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:9px;">
-                ${sum.trends.map((tr) => `<span class="social-trend-pill">${tr}</span>`).join("")}
-              </div>
-            </div>
-
-            <div class="surface-card" style="padding:10px; margin-bottom:10px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
-                <strong style="font-size:12px; color:var(--gold);">📢 Başkan Resmi Paylaşım Stüdyosu</strong>
-                <span style="font-size:10.5px; color:${sum.canPublish ? "var(--emerald)" : "var(--text-muted)"}; font-weight:700;">
-                  ${sum.canPublish ? "Paylaşıma Hazır" : `${sum.cooldownLeft} gün bekleme`}
-                </span>
-              </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                ${campaigns.map((c) => `
-                  <button type="button" class="social-compose-btn" data-social-post="${c.id}" ${!sum.canPublish ? "disabled" : ""}>
-                    <div style="font-weight:800; font-size:11.5px; color:#fff;">${c.icon} ${c.title}</div>
-                    <div style="font-size:10px; color:var(--text-secondary); margin-top:2px; line-height:1.3;">${c.desc}</div>
-                  </button>
-                `).join("")}
-              </div>
-            </div>
-
-            <div class="sub-tabs" style="margin-bottom:8px;">
-              <button type="button" class="sub-tab ${curCat === "all" ? "active" : ""}" data-social-filter="all">Tümü</button>
-              <button type="button" class="sub-tab ${curCat === "official" ? "active" : ""}" data-social-filter="official">Resmi</button>
-              <button type="button" class="sub-tab ${curCat === "fan" ? "active" : ""}" data-social-filter="fan">Taraftar</button>
-              <button type="button" class="sub-tab ${curCat === "transfer" ? "active" : ""}" data-social-filter="transfer">Transfer</button>
-              <button type="button" class="sub-tab ${curCat === "media" ? "active" : ""}" data-social-filter="media">Medya</button>
-            </div>
-
-            <div id="social-hub-feed" class="list-stack" style="gap:7px;">
-              ${shownPosts.length
-                ? shownPosts.slice(0, 20).map((post) => `
-                  <div class="social-card ${post.tone || "neutral"}">
-                    <div class="social-meta">
-                      <span><strong style="color:#fff;">${post.author}</strong>${post.verified ? ` <span class="social-verified-badge">✓</span>` : ""} <span class="social-handle">${post.handle}</span></span>
-                      <span class="badge-chip ${post.tone === "bad" ? "chip-red" : post.tone === "good" ? "chip-green" : "chip-gold"}" style="font-size:9px; padding:1px 6px;">${post.tag}</span>
-                    </div>
-                    <div class="social-text">${String(post.text || "").replace(/(#[A-Za-z0-9ÇçĞğİıÖöŞşÜü]+)/g, `<span style="color:var(--sky); font-weight:700;">$1</span>`)}</div>
-                    <div class="social-foot">
-                      <span>${post.dateText || ""}</span>
-                      <span style="display:flex; align-items:center; gap:10px;">
-                        <span>💬 ${(post.replies || 0).toLocaleString("tr-TR")}</span>
-                        <span>🔁 ${(post.retweets || 0).toLocaleString("tr-TR")}</span>
-                        <button type="button" class="social-like-btn ${post.liked ? "liked" : ""}" data-social-like="${post.id}">${post.liked ? "❤️" : "🤍"} ${(post.likes || 0).toLocaleString("tr-TR")}</button>
-                      </span>
-                    </div>
-                  </div>
-                `).join("")
-                : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:16px;">Bu kategoride henüz paylaşım yok.</div>`}
-            </div>
+            ${renderSocialHubInnerHTML()}
           </div>
         </div>
       `;
@@ -5075,31 +5265,21 @@
       activeModal = { type: "socialHub", filter: "all" };
       renderApp();
     });
-    rootEl.querySelectorAll("[data-social-filter]").forEach((btn) => {
-      btn.onclick = () => {
-        if (activeModal?.type === "socialHub") {
-          activeModal.filter = btn.dataset.socialFilter || "all";
-          renderApp();
-        }
-      };
-    });
+    const socModalEl = document.getElementById("social-hub-modal");
+    if (socModalEl) {
+      bindSocialHubModalEvents(socModalEl);
+    }
     rootEl.querySelectorAll("[data-social-like]").forEach((btn) => {
+      if (btn.closest("#social-hub-modal")) return;
       btn.onclick = () => {
         resetDaySpamGuard();
         SFX?.playClick?.();
         const res = E.likeSocialPost(state, btn.dataset.socialLike);
+        if (res.ok) {
+          btn.classList.toggle("liked", Boolean(res.liked));
+          btn.textContent = `${res.liked ? "❤️" : "🤍"} ${(res.likes || 0).toLocaleString("tr-TR")}`;
+        }
         if (res.msg) showToast(res.msg);
-        renderApp();
-      };
-    });
-    rootEl.querySelectorAll("[data-social-post]").forEach((btn) => {
-      btn.onclick = () => {
-        resetDaySpamGuard();
-        const res = E.publishPresidentSocialPost(state, btn.dataset.socialPost);
-        if (res.ok) SFX?.playSkillUnlock?.();
-        else SFX?.playClick?.();
-        showToast(res.msg);
-        renderApp();
       };
     });
 
@@ -5613,6 +5793,7 @@
   function bindTabEvents() {
     if (activeTab === "home") {
       document.getElementById("btn-play-3d")?.addEventListener("click", () => startMatchScreen());
+      document.getElementById("btn-skip-match-result")?.addEventListener("click", () => skipMatchToResultFromHome());
       document.getElementById("btn-open-skills")?.addEventListener("click", () => {
         resetDaySpamGuard();
         SFX?.playClick();

@@ -567,7 +567,64 @@ function main() {
   assertFiniteNumbers(stGs, "Post-Issues1to6");
   console.log("BALANCE-12 PASS: Kulüp bazlı kredi, kısmi/tam borç kapatma, her sezon sonu Başkanlık Seçimi ve Gelişmiş Sosyal Medya Merkezi doğrulandı.");
 
-  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION, V16/V17 EVO-001..007 & ISSUES #1-#6 TESTS PASSED!");
+  // 13. Issue #7 (Sonucu Atla), Gerçekçi Maç Motoru (Köy Takımı vs Bayern) & Sosyal Medya Stabilitesi
+  let bayernWins = 0;
+  let villageWins = 0;
+  const totalSim = 120;
+  for (let i = 0; i < totalSim; i++) {
+    const stV = E.buildNewGameState({ countryId: "TR", tierIndex: 1, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+    stV.squad.forEach((p) => { p.ovr = 60; });
+    stV.clubs[stV.userClubId].ovr = 60;
+    stV.dayOfSeason = 14;
+    const f0 = stV.preSeasonFriendlies[0];
+    f0.played = false;
+    const oppId = f0.home === stV.userClubId ? f0.away : f0.home;
+    f0.home = stV.userClubId;
+    f0.away = oppId;
+    const oppObj = stV.clubs[oppId] || stV.euroClubs[oppId];
+    oppObj.ovr = 88; // Bayern seviyesi
+    const sess = E.createLiveMatchSession(stV);
+    sess.skipInteractive = true;
+    while (!sess.finished) E.stepLiveMatchMinute(stV, sess);
+    if (sess.ag > sess.hg) bayernWins++;
+    else if (sess.hg > sess.ag) villageWins++;
+  }
+  assert.ok(bayernWins >= Math.round(totalSim * 0.88), `Bayern (88) vs Köy Takımı (60) >= %88 kazanmalıydı, gelen: ${bayernWins}/${totalSim}`);
+  assert.ok(villageWins <= Math.round(totalSim * 0.05), `Köy Takımı (60) vs Bayern (88) <= %5 kazanmalıydı, gelen: ${villageWins}/${totalSim}`);
+
+  // Maç öncesi ve maç ortası Sonucu Atla (simulateMatchToResult)
+  const stSkip1 = E.buildNewGameState({ countryId: "TR", tierIndex: 0, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+  stSkip1.dayOfSeason = 14;
+  stSkip1.preSeasonFriendlies[0].played = false;
+  const preSkip = E.simulateMatchToResult(stSkip1);
+  assert.equal(preSkip.ok, true, "Maç öncesi Sonucu Atla çalışmalı");
+  assert.equal(preSkip.session.finished, true, "Simüle edilen maç bitmiş olmalı");
+  assert.ok(preSkip.summary?.matchReport && Number.isFinite(preSkip.session.hg) && Number.isFinite(preSkip.session.ag), "Geçerli maç raporu üretilmeli");
+
+  const stSkip2 = E.buildNewGameState({ countryId: "TR", tierIndex: 0, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+  stSkip2.dayOfSeason = 14;
+  stSkip2.preSeasonFriendlies[0].played = false;
+  const midSess = E.createLiveMatchSession(stSkip2);
+  for (let mm = 0; mm < 25 && !midSess.finished; mm++) {
+    const r = E.stepLiveMatchMinute(stSkip2, midSess);
+    if (r?.decision && midSess.pendingDecision) E.resolveLiveMatchDecision(stSkip2, midSess, 0);
+  }
+  const midSkip = E.simulateMatchToResult(stSkip2, midSess);
+  assert.equal(midSkip.ok, true, "Maç ortası Sonucu Atla çalışmalı");
+  assert.equal(midSkip.session.finished, true, "Maç ortası atlama sonrası maç bitmiş olmalı");
+
+  // Sosyal Medya eski kayıt / bozuk veri normalizasyonu
+  const stSoc = E.buildNewGameState({ countryId: "TR", tierIndex: 0, clubIndex: 0, chairmanName: "Şevder Yiğit" });
+  stSoc.socialMeta.followers = NaN;
+  stSoc.socialFeed = [{ name: "Eski Gönderi", text: "Test mesajı #Galatasaray", likes: NaN }];
+  E.ensureV12Fields(stSoc);
+  assert.ok(Number.isFinite(stSoc.socialMeta.followers) && stSoc.socialMeta.followers >= 10000, "NaN followers otomatik onarılmalı");
+  assert.ok(stSoc.socialFeed.length >= 2, "Sosyal medya akışı başlangıç gönderileriyle dolmalı");
+  assert.ok(stSoc.socialFeed.every((p) => typeof p.id === "string" && p.id.length > 0 && Number.isFinite(p.likes) && p.author && p.category), "Tüm sosyal medya gönderileri eksiksiz normalize edilmeli");
+  assert.equal(E.likeSocialPost(stSoc, stSoc.socialFeed[0].id).ok, true, "Normalize edilen eski gönderi beğenilebilmeli");
+  console.log(`BALANCE-13 PASS: Maç gerçekçiliği (Bayern ${bayernWins}/${totalSim}, Köy ${villageWins}/${totalSim}), Sonucu Atla ve Sosyal Medya stabilitesi doğrulandı.`);
+
+  console.log("ALL HEADLESS BALANCE, V15 SELF-EVOLUTION, V16/V17 EVO-001..007 & ISSUES #1-#7 TESTS PASSED!");
 }
 
 main();

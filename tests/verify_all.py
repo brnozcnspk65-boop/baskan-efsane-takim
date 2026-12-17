@@ -192,7 +192,7 @@ def run():
         panel_txt = page.text_content("#v15-autoevo-panel")
         assert "Öz-Evrim & Denge Motoru (v15)" in panel_txt and "ANTI-PRESS" in panel_txt and "Son Sezon Denetimi" in panel_txt, f"v15 Settings UI missing info: {panel_txt}"
         evo_log_txt = page.text_content("#live-evolution-log-panel") or ""
-        assert ver_tag in evo_log_txt and "EVO-012" in evo_log_txt and "NaN" not in evo_log_txt, f"EVO-012 live evolution panel missing info: {evo_log_txt}"
+        assert ver_tag in evo_log_txt and build_info["latestTaskId"] in evo_log_txt and "NaN" not in evo_log_txt, f"EVO-012 live evolution panel missing info: {evo_log_txt}"
         page.click("#btn-open-feedback")
         page.wait_for_selector("#feedback-modal-form", timeout=5000)
         page.fill("#fb-title", "QA Test İsteği")
@@ -752,12 +752,72 @@ def run():
         assert "Resmi" in soc_txt and "❤️" in soc_txt and "NaN" not in soc_txt, f"Social Hub UI invalid: {soc_txt[:240]}"
         page.click("#btn-modal-close")
         page.wait_for_timeout(100)
-        print("QA 15/15 PASS: Açılış Yükleme Ekranı, Kulüp Bazlı Banka/Esnek+Tam Borç Kapatma ve Gelişmiş Sosyal Medya Merkezi doğrulandı.")
+        print("QA 15/16 PASS: Açılış Yükleme Ekranı, Kulüp Bazlı Banka/Esnek+Tam Borç Kapatma ve Gelişmiş Sosyal Medya Merkezi doğrulandı.")
+
+        # CHECK 16: Issue #7 Skip to Result (Pre-Match + Mid-Match 3D) & Social Media Hub In-Place Stability
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.dayOfSeason = 14;
+            s.pendingEvent = null;
+            s.incomingOffers = [];
+            if (s.preSeasonFriendlies?.[0]) s.preSeasonFriendlies[0].played = false;
+            if (s.preSeasonFriendlies?.[1]) { s.preSeasonFriendlies[1].day = 18; s.preSeasonFriendlies[1].played = false; }
+            s.socialFeed.unshift({ name: 'Eski Kayıt Taraftarı', text: 'Stabilite testi #Efsane', likes: NaN });
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-skip-match-result", timeout=15000)
+        page.click("#btn-skip-match-result")
+        page.wait_for_selector("#btn-modal-close", timeout=10000)
+        rep_txt = page.text_content(".modal-sheet") or ""
+        assert "NaN" not in rep_txt and ("Şut" in rep_txt or "Maç" in rep_txt), f"Pre-match Skip to Result report invalid: {rep_txt[:200]}"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(120)
+
+        # Mid-match 3D Skip to Result
+        page.evaluate("""() => {
+            const s = window.GameEngine.loadGame();
+            s.dayOfSeason = 18;
+            s.pendingEvent = null;
+            s.incomingOffers = [];
+            if (s.preSeasonFriendlies?.[1]) { s.preSeasonFriendlies[1].day = 18; s.preSeasonFriendlies[1].played = false; }
+            window.GameEngine.saveGame(s);
+        }""")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#btn-play-3d", timeout=15000)
+        page.click("#btn-play-3d")
+        page.wait_for_selector("#btn-live-skip-result", timeout=15000)
+        page.wait_for_timeout(250)
+        page.click("#btn-live-skip-result")
+        page.wait_for_selector("#btn-exit-match", timeout=10000)
+        page.click("#btn-exit-match")
+        page.wait_for_selector('[data-home-agenda="social"]', timeout=10000)
+
+        # Social Media Hub stability: filters + legacy post like/unlike in-place without closing modal
+        page.click('[data-home-agenda="social"]')
+        page.wait_for_selector("#btn-open-social-hub", timeout=10000)
+        page.click("#btn-open-social-hub")
+        page.wait_for_selector("#social-hub-modal", timeout=10000)
+        page.click('[data-social-filter="official"]')
+        page.wait_for_timeout(80)
+        page.click('[data-social-filter="media"]')
+        page.wait_for_timeout(80)
+        page.click('[data-social-filter="all"]')
+        page.wait_for_timeout(80)
+        first_like = page.locator("#social-hub-feed [data-social-like]").first
+        like_before = (first_like.text_content() or "").strip()
+        first_like.click()
+        page.wait_for_timeout(100)
+        like_after = (page.locator("#social-hub-feed [data-social-like]").first.text_content() or "").strip()
+        assert like_after != like_before and "NaN" not in like_after, f"Social Hub in-place like failed: {like_before} -> {like_after}"
+        page.click("#btn-modal-close")
+        page.wait_for_timeout(100)
+        print("QA 16/16 PASS: Maç Öncesi & 3D Maç İçi Sonucu Atla (#7) ve Stabil Sosyal Medya Merkezi doğrulandı.")
 
         browser.close()
 
     assert len(errors) == 0, f"Runtime errors detected: {errors}"
-    print("\n✅ ALL 15/15 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
+    print("\n✅ ALL 16/16 UNIFIED PLAYWRIGHT QA GATE CHECKS (v17) PASSED WITH ZERO ERRORS!")
 
 
 if __name__ == "__main__":

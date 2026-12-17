@@ -4131,12 +4131,13 @@ window.GameEngine = (function () {
   function simQuickMatch(homeClub, awayClub) {
     const hOvr = homeClub?.ovr || 65;
     const aOvr = awayClub?.ovr || 65;
-    const diff = (hOvr + 2.2 - aOvr) * 0.085;
-    const homeLambda = clamp(1.36 + diff, 0.3, 3.5);
-    const awayLambda = clamp(1.06 - diff, 0.25, 3.1);
+    // Gerçekçi üstel güç farkı: 25+ OVR farkta dev kulüp %94+ kazanır, köy takımı sürprizi çok nadirdir
+    const rawDiff = (hOvr + 2.0) - aOvr;
+    const homeLambda = clamp(1.26 * Math.exp(rawDiff * 0.052), 0.12, 4.6);
+    const awayLambda = clamp(1.04 * Math.exp(-rawDiff * 0.052), 0.10, 4.4);
     const sampleGoals = (lam) => {
       let L = Math.exp(-lam), k = 0, p = 1;
-      do { k++; p *= Math.random(); } while (p > L && k < 7);
+      do { k++; p *= Math.random(); } while (p > L && k < 8);
       return k - 1;
     };
     return { hg: sampleGoals(homeLambda), ag: sampleGoals(awayLambda) };
@@ -4414,22 +4415,97 @@ window.GameEngine = (function () {
     }
 
     /* Gelişmiş Sosyal Medya Merkezi (Takipçi, Etkileşim & Başkan Paylaşımı) */
+    const myClubSoc = state.clubs?.[state.userClubId];
+    const socOvr = myClubSoc?.ovr || 70;
+    const defaultFollowers = socOvr >= 86 ? 34500000
+      : socOvr >= 82 ? 16800000
+        : socOvr >= 78 ? 8400000
+          : socOvr >= 74 ? 3200000
+            : socOvr >= 68 ? 950000
+              : 240000;
     if (!state.socialMeta || typeof state.socialMeta !== "object") {
-      const myClub = state.clubs?.[state.userClubId];
-      const ovr = myClub?.ovr || 70;
-      const baseFollowers = ovr >= 86 ? 34500000
-        : ovr >= 82 ? 16800000
-          : ovr >= 78 ? 8400000
-            : ovr >= 74 ? 3200000
-              : ovr >= 68 ? 950000
-                : 240000;
       state.socialMeta = {
-        followers: baseFollowers,
+        followers: defaultFollowers,
         followersDelta: 0,
         lastPresidentPostDay: -10,
         lastLikeBonusDay: -10,
         postsPublished: 0
       };
+    } else {
+      if (!Number.isFinite(state.socialMeta.followers) || state.socialMeta.followers < 10000) {
+        state.socialMeta.followers = defaultFollowers;
+      }
+      if (!Number.isFinite(state.socialMeta.followersDelta)) state.socialMeta.followersDelta = 0;
+      if (!Number.isFinite(state.socialMeta.lastPresidentPostDay)) state.socialMeta.lastPresidentPostDay = -10;
+      if (!Number.isFinite(state.socialMeta.lastLikeBonusDay)) state.socialMeta.lastLikeBonusDay = -10;
+      if (!Number.isFinite(state.socialMeta.postsPublished)) state.socialMeta.postsPublished = 0;
+    }
+
+    // Eski kayıtlardan gelen veya eksik alanlı sosyal medya gönderilerini sabitle
+    if (!Array.isArray(state.socialFeed)) state.socialFeed = [];
+    const seenPostIds = new Set();
+    state.socialFeed.forEach((p, idx) => {
+      if (!p || typeof p !== "object") return;
+      if (!p.id || typeof p.id !== "string" || seenPostIds.has(p.id)) {
+        p.id = `soc_norm_${idx}_${Math.abs(String(p.text || idx).length * 31 + idx)}`;
+      }
+      seenPostIds.add(p.id);
+      if (!p.author) p.author = p.name || "Taraftar Gündemi";
+      if (!p.handle) p.handle = "@TribunSesi";
+      if (!p.tag) p.tag = "GÜNDEM";
+      if (!p.category) p.category = inferSocialCategory(p);
+      if (!p.tone) p.tone = "info";
+      if (typeof p.verified !== "boolean") p.verified = p.category === "official";
+      if (typeof p.liked !== "boolean") p.liked = false;
+      if (!Number.isFinite(p.likes)) p.likes = 450;
+      if (!Number.isFinite(p.retweets)) p.retweets = 90;
+      if (!Number.isFinite(p.replies)) p.replies = Math.max(12, Math.round(p.retweets * 0.25));
+      if (!p.dateText) p.dateText = "Güncel";
+    });
+    state.socialFeed = state.socialFeed.filter((p) => p && typeof p === "object" && p.text);
+
+    // Yeni kariyerde veya boş/tek gönderili akışta Sosyal Medya Merkezi'nin kategorilerinde canlı içerik bulunsun
+    if (myClubSoc && ((!state.socialMeta.seededInitial && state.socialFeed.length < 3) || state.socialFeed.length < 2)) {
+      state.socialMeta.seededInitial = true;
+      const clubName = myClubSoc.name || "Kulübümüz";
+      const clubSlug = clubName.replace(/[^A-Za-z0-9ÇçĞğİıÖöŞşÜü]/g, "") || "Kulup";
+      const scale = clamp((state.socialMeta.followers || 500000) / 1500000, 0.35, 16);
+      const cal = state.year ? getCalendarDate(state) : { shortDate: "1 Tem" };
+      const starterPosts = [
+        {
+          id: "soc_init_official",
+          dateText: cal.shortDate,
+          handle: `@${clubSlug}Resmi`,
+          author: `${clubName} Resmi`,
+          tag: "RESMİ AÇIKLAMA",
+          category: "official",
+          tone: "good",
+          verified: true,
+          liked: false,
+          likes: Math.round(3200 * scale),
+          retweets: Math.round(840 * scale),
+          replies: Math.round(290 * Math.sqrt(scale)),
+          text: `Yeni sezon başlıyor! Başkan ${state.chairmanName || "Yönetim"} önderliğinde hedeflerimiz büyük. Haydi #${clubSlug}!`
+        },
+        {
+          id: "soc_init_media",
+          dateText: cal.shortDate,
+          handle: "@EfsaneAnaliz",
+          author: "Taktik & Ekonomi Masası",
+          tag: "ANALİZ",
+          category: "media",
+          tone: "info",
+          verified: true,
+          liked: false,
+          likes: Math.round(1850 * scale),
+          retweets: Math.round(410 * scale),
+          replies: Math.round(145 * Math.sqrt(scale)),
+          text: `${clubName} kadro gücü (${socOvr} OVR) ve yeni sezon bütçesiyle dikkat çekiyor. Transfer hamleleri belirleyici olacak. #${clubSlug} #TransferNöbeti`
+        }
+      ];
+      starterPosts.forEach((sp) => {
+        if (!state.socialFeed.some((x) => x.id === sp.id)) state.socialFeed.push(sp);
+      });
     }
 
     return state;
@@ -6646,21 +6722,35 @@ window.GameEngine = (function () {
     const phil = window.GAME_DATA.philosophies.find((p) => p.id === state.manager.philosophy) || window.GAME_DATA.philosophies[2];
     const school = (window.GAME_DATA.managerSchools || []).find((s) => s.id === state.manager?.schoolId) || { atkBonus: 0.5, defBonus: 0.5, staminaCost: 1.0 };
     const weather = rollMatchWeather(state, isHome, matchInfo.isFinal);
-    const moraleBoost = (state.trust.squad - 60) * 0.05;
-    const harmonyBoost = ((state.lockerRoomHarmony ?? 80) - 70) * 0.045;
-    const bonusBoost = state.nextMatchBonus > 0 ? 1.8 : 0;
-    const turfBoost = (isHome && !matchInfo.isFinal) ? ((state.stadiumUpgrades?.turf || 1) - 1) * 0.55 : 0;
+    const moraleBoost = (state.trust.squad - 62) * 0.035;
+    const harmonyBoost = ((state.lockerRoomHarmony ?? 80) - 72) * 0.03;
+    const bonusBoost = state.nextMatchBonus > 0 ? 1.1 : 0;
+    const turfBoost = (isHome && !matchInfo.isFinal) ? ((state.stadiumUpgrades?.turf || 1) - 1) * 0.35 : 0;
     const chem = computeTeamChemistry(state);
-    const pressBoost = state.nextMatchPressBuff || 0;
+    const chemDelta = clamp((chem.score - 68) * 0.055, -2.0, 2.0);
+    const pressBoost = clamp(state.nextMatchPressBuff || 0, -1.5, 1.5);
     state.nextMatchPressBuff = 0;
 
-    const schoolBonus = (school.atkBonus || 0) * 0.65 + (school.defBonus || 0) * 0.55;
+    const schoolBonus = (school.atkBonus || 0) * 0.45 + (school.defBonus || 0) * 0.40;
+    const mgrDelta = clamp(((state.manager?.ovr || 68) - 68) * 0.075, -1.8, 2.2);
+    const philDelta = clamp(((phil.atkMod || 1.0) - 1.0) * 18, -1.5, 1.5);
     const oppClub = isHome ? awayClub : homeClub;
     const aiPlan = getAdaptiveOpponentPlan(state, oppClub);
-    const userEff = state.clubs[state.userClubId].ovr * phil.atkMod + moraleBoost + harmonyBoost + bonusBoost + turfBoost + chem.bonus + pressBoost + schoolBonus + (aiPlan.userSurpriseBonus || 0) + state.manager.ovr * 0.06;
-    const oppEff = (oppClub?.ovr || 68) * 1.05 + (aiPlan.oppBonus || 0);
 
-    const homeAdvantage = matchInfo.isFinal ? 0 : 2.2;
+    // Gerçekçi toplam taktik/moral/kimya etkisi: maksimum [-4.8 .. +4.8] OVR salınımı (köy takımı asla Bayern seviyesine şişmez!)
+    const userMod = clamp(
+      moraleBoost + harmonyBoost + bonusBoost + turfBoost + chemDelta + pressBoost + schoolBonus + mgrDelta + philDelta + (aiPlan.userSurpriseBonus || 0),
+      -4.8,
+      4.8
+    );
+    const userBaseOvr = state.clubs[state.userClubId].ovr;
+    const oppBaseOvr = oppClub?.ovr || 68;
+    const oppEliteMod = 1.4 + clamp((oppBaseOvr - 70) * 0.08, -1.2, 2.4) + (aiPlan.oppBonus || 0);
+
+    const userEff = userBaseOvr + userMod;
+    const oppEff = oppBaseOvr + oppEliteMod;
+
+    const homeAdvantage = matchInfo.isFinal ? 0 : 2.0;
     const homeStrength = (isHome ? userEff : oppEff) + homeAdvantage;
     const awayStrength = isHome ? oppEff : userEff;
     const venueName = matchInfo.isFinal ? "UEFA / CONMEBOL Tarafsız Final Arena" : (homeClub?.stadiumName || "Stadyum");
@@ -6707,7 +6797,7 @@ window.GameEngine = (function () {
       winnerId: null,
       hShots: 0, aShots: 0, hOnTarget: 0, aOnTarget: 0,
       hXg: 0, aXg: 0, hCorners: 0, aCorners: 0, hYellow: 0, aYellow: 0,
-      homePoss: clamp(Math.round(50 + (homeStrength - awayStrength) * 1.15), 35, 65),
+      homePoss: clamp(Math.round(50 + (homeStrength - awayStrength) * 1.35), 24, 76),
       homeStrength, awayStrength,
       possTeam: 0,
       pendingCornerTeam: null,
@@ -6991,10 +7081,17 @@ window.GameEngine = (function () {
       };
     }
 
-    const homeBias = session.homeStrength / (session.homeStrength + session.awayStrength);
+    // Gerçekçi Elo-benzeri lojistik baskı eğrisi:
+    // 0 fark -> %50 | +10 fark -> %74 | +20 fark -> %89 | +25 fark -> %93
+    const strDiff = session.homeStrength - session.awayStrength;
+    const absDiff = Math.abs(strDiff);
+    const homeBias = clamp(1 / (1 + Math.exp(-strDiff / 9.2)), 0.07, 0.93);
+    const userDiff = session.isHome ? strDiff : -strDiff;
 
-    // Maç başına 1 kez interaktif kritik karar anı (Penaltı / Tehlikeli Frikik / VAR Tartışması)
-    if (!session.decisionTriggered && !session.pendingDecision && m >= 24 && m <= 80 && (Math.random() < 0.085 || m === 68)) {
+    // Maç başına en fazla 1 kez interaktif kritik karar anı (zayıf köy takımına Bayern karşısında bedava penaltı yağmasın!)
+    const decProb = userDiff <= -14 ? 0.015 : userDiff <= -7 ? 0.04 : 0.085;
+    const guaranteedMin68 = userDiff > -10 && m === 68;
+    if (!session.skipInteractive && !session.decisionTriggered && !session.pendingDecision && m >= 24 && m <= 80 && (Math.random() < decProb || guaranteedMin68)) {
       session.decisionTriggered = true;
       session.pendingDecision = createCriticalDecision(state, session);
       const uTeam = session.isHome ? 0 : 1;
@@ -7013,6 +7110,7 @@ window.GameEngine = (function () {
       const cornerTeam = session.pendingCornerTeam;
       session.pendingCornerTeam = null;
       const homeAttacking = cornerTeam === 0;
+      const atkDiffCorner = homeAttacking ? strDiff : -strDiff;
       const dir = homeAttacking ? 1 : -1;
       const isUserTeam = (homeAttacking && session.isHome) || (!homeAttacking && !session.isHome);
       const teamName = homeAttacking ? session.homeClub.short : session.awayClub.short;
@@ -7021,8 +7119,9 @@ window.GameEngine = (function () {
       const targetName = pickSessionActor(session, cornerTeam, [2, 3, 9, 10]);
       const side = Math.random() < 0.5 ? 1 : -1;
       const cornerRoll = Math.random();
+      const cornerGoalChance = clamp(0.15 + atkDiffCorner * 0.0042, 0.04, 0.28);
 
-      if (cornerRoll < 0.18) {
+      if (cornerRoll < cornerGoalChance) {
         if (homeAttacking) { session.hg++; session.hShots++; session.hOnTarget++; session.hXg = +(session.hXg + 0.24).toFixed(2); }
         else { session.ag++; session.aShots++; session.aOnTarget++; session.aXg = +(session.aXg + 0.24).toFixed(2); }
         let scorerName = pickOppScorer(homeAttacking ? session.homeClub : session.awayClub, country);
@@ -7069,12 +7168,14 @@ window.GameEngine = (function () {
 
     const homeAttacking = Math.random() < homeBias;
     const atkTeam = homeAttacking ? 0 : 1;
+    const atkDiff = homeAttacking ? strDiff : -strDiff;
     const dir = homeAttacking ? 1 : -1;
     const roll = Math.random();
+    const shotFreq = 0.165 + clamp(absDiff * 0.0022, 0, 0.06);
 
-    if (roll < 0.165) {
-      const shotQuality = 0.06 + Math.random() * 0.27 + (homeAttacking ? (session.homeStrength - session.awayStrength) : (session.awayStrength - session.homeStrength)) * 0.004;
-      const xg = clamp(shotQuality, 0.04, 0.5);
+    if (roll < shotFreq) {
+      const shotQuality = 0.065 + Math.random() * 0.24 + atkDiff * 0.0062;
+      const xg = clamp(shotQuality, 0.025, 0.56);
       if (homeAttacking) { session.hShots++; session.hXg = +(session.hXg + xg).toFixed(2); }
       else { session.aShots++; session.aXg = +(session.aXg + xg).toFixed(2); }
 
@@ -7084,7 +7185,9 @@ window.GameEngine = (function () {
       const shooterName = isUserTeam ? pickUserScorer(state, session).scorer.name : pickOppScorer(atkClub, country);
       const keeperName = homeAttacking ? (session.awayNames[0] || "Kaleci") : (session.homeNames[0] || "Kaleci");
 
-      if (Math.random() < clamp(xg * 0.43, 0.03, 0.25)) {
+      const finishMult = clamp(0.42 + atkDiff * 0.0085, 0.14, 0.64);
+      const goalProb = clamp(xg * finishMult, 0.012, 0.34);
+      if (Math.random() < goalProb) {
         if (homeAttacking) { session.hg++; session.hOnTarget++; } else { session.ag++; session.aOnTarget++; }
         let scorerName = shooterName;
         let assistText = "";
@@ -7256,23 +7359,46 @@ window.GameEngine = (function () {
     session.halftimeSpeechApplied = true;
     const isHome = session.isHome;
     if (mode === "fire") {
-      if (isHome) session.homeStrength += 2.2; else session.awayStrength += 2.2;
+      if (isHome) session.homeStrength += 1.5; else session.awayStrength += 1.5;
       session.feed.unshift({ min: 45, type: "chairman", text: "🔥 Başkan devre arasında takımı ateşledi!" });
       return "Takım ateşlendi!";
     }
     if (mode === "calm") {
-      if (isHome) session.homeStrength += 1.4; else session.awayStrength += 1.4;
+      if (isHome) session.homeStrength += 1.0; else session.awayStrength += 1.0;
       session.feed.unshift({ min: 45, type: "chairman", text: "🧠 Başkan takıma taktik sakinlik aşıladı." });
       return "Takım sakinleştirildi.";
     }
     if (mode === "bonus") {
       const amt = getMatchBonusAmount(state);
       state.nextMatchBonus += amt;
-      if (isHome) session.homeStrength += 3.2; else session.awayStrength += 3.2;
+      if (isHome) session.homeStrength += 2.0; else session.awayStrength += 2.0;
       session.feed.unshift({ min: 45, type: "chairman", text: `💶 Başkan +${formatEuro(amt)} ek galibiyet primi açıkladı!` });
       return `+${formatEuro(amt)} prim sözü verildi!`;
     }
     return "Söz teknik direktöre bırakıldı.";
+  }
+
+  /* Issue #7: Maç öncesi veya 3D canlı maç ortasından doğrudan maç sonuna gerçekçi hızlı simülasyon */
+  function simulateMatchToResult(state, existingSession = null) {
+    const session = existingSession || createLiveMatchSession(state);
+    if (!session) return { ok: false, msg: "Bugün oynanacak maç bulunmuyor." };
+    session.skipInteractive = true;
+    if (session.pendingDecision) {
+      resolveLiveMatchDecision(state, session, 0);
+    }
+    let guard = 0;
+    while (!session.finished && guard < 150) {
+      guard++;
+      const stepRes = stepLiveMatchMinute(state, session);
+      if (stepRes?.decision && session.pendingDecision) {
+        resolveLiveMatchDecision(state, session, 0);
+      }
+      if (stepRes?.halftime && !session.halftimeSpeechApplied) {
+        session.halftimeSpeechApplied = true;
+      }
+    }
+    const summary = finalizeWeekAfterMatch(state, session);
+    return { ok: true, session, summary };
   }
 
   /* ========================================================================
@@ -8697,6 +8823,7 @@ window.GameEngine = (function () {
     createLiveMatchSession,
     stepLiveMatchMinute,
     applyHalftimeSpeech,
+    simulateMatchToResult,
     finalizeWeekAfterMatch,
     getChairmanSkillBonus,
     grantChairmanXp,

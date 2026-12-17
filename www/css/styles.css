@@ -2949,6 +2949,10 @@ tr.zone-rel .rank-pill { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
   contain-intrinsic-size: 74px;
   contain: layout style;
 }
+#social-hub-modal .social-card {
+  content-visibility: visible;
+  contain: none;
+}
 @media (max-width: 768px) {
   .surface-card,
   .agenda-card,
