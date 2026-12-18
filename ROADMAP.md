@@ -59,7 +59,7 @@ Ajan her döngüde ilk işaretlenmemiş (`- [ ]`) görevi alır, geliştirir, `n
   - **Kapsam:** 3D canlı maç ekranında devre arasında veya maç içi duraklatmada başkana/teknik direktöre saha içi tempo ("Kontrollü", "Dengeli", "Tam Baskı") ve yorgun ilk 11 oyuncusunu yedek kulübesinden biriyle değiştirme (maç başı maks. 5 değişiklik) kontrolü ekle. Yapılan hamle kalan dakikaların gol/yorgunluk simülasyonunu gerçekçi şekilde etkilesin.
   - **Kabul Kriterleri:** 3D WebGL akışı, slow-motion gol tekrarı ve maç sonu raporu bozulmaz; konsol hatası 0, `npm test` hatasız geçer.
 
-- [ ] **EVO-009: Bölgesel Scout Görevleri & Wonderkid Keşif Ağı**
+- [x] **EVO-009: Bölgesel Scout Görevleri & Wonderkid Keşif Ağı**
   - **Hedef Dosyalar:** `www/js/data.js`, `www/js/engine.js`, `www/js/app.js`, `scripts/test-balance.mjs`, `tests/verify_all.py`
   - **Kapsam:** Transfer sekmesine kompakt "Bölgesel Scout Görevi" paneli ekle. Başkan 5 bölgeden birine (`Güney Amerika`, `Balkanlar`, `İskandinavya`, `Batı Afrika`, `Yerel Alt Ligler`) 30 günlük keşif görevi gönderebilsin (küçük bütçe maliyetiyle). Süre dolduğunda gelen kutusuna 2–3 yüksek potansiyelli genç yetenek (`age <= 20`, `pot >= 80`) raporu düşsün ve transfer penceresi açıkken doğrudan pazarlık başlatılabilsin.
   - **Kabul Kriterleri:** Transfer penceresi kuralları (Yaz/Kış) ve 2 aşamalı pazarlık kesinlikle korunur, gün ilerletme kilidi bozulmaz, `npm test` hatasız geçer.
