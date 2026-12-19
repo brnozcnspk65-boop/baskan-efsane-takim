@@ -64,7 +64,7 @@ Ajan her döngüde ilk işaretlenmemiş (`- [ ]`) görevi alır, geliştirir, `n
   - **Kapsam:** Transfer sekmesine kompakt "Bölgesel Scout Görevi" paneli ekle. Başkan 5 bölgeden birine (`Güney Amerika`, `Balkanlar`, `İskandinavya`, `Batı Afrika`, `Yerel Alt Ligler`) 30 günlük keşif görevi gönderebilsin (küçük bütçe maliyetiyle). Süre dolduğunda gelen kutusuna 2–3 yüksek potansiyelli genç yetenek (`age <= 20`, `pot >= 80`) raporu düşsün ve transfer penceresi açıkken doğrudan pazarlık başlatılabilsin.
   - **Kabul Kriterleri:** Transfer penceresi kuralları (Yaz/Kış) ve 2 aşamalı pazarlık kesinlikle korunur, gün ilerletme kilidi bozulmaz, `npm test` hatasız geçer.
 
-- [ ] **EVO-010: Taraftar Grubu (Ultras) Koreografi & Tribün Atmosferi Yönetimi**
+- [x] **EVO-010: Taraftar Grubu (Ultras) Koreografi & Tribün Atmosferi Yönetimi**
   - **Hedef Dosyalar:** `www/js/engine.js`, `www/js/app.js`, `www/js/scene3d.js`, `scripts/test-balance.mjs`, `tests/verify_all.py`
   - **Kapsam:** Önemli iç saha maçları (derbi, şampiyonluk yarışı, Avrupa/CONMEBOL geceleri) öncesinde taraftar derneklerinin koreografi/tifo desteğine başkan onay verebilsin (`Tam Destek`, `Klasik Tribün`, `Sıkı Güvenlik`). Onaylanan koreografi 3D stadyumda ekstra tifo/meşale yoğunluğu, iç saha moral bonusu ve bilet coşkusu üretirken düşük bütçe/disiplin dengesi taşısın.
   - **Kabul Kriterleri:** 3D performans ve WebGL shader etkilenmez, kilitlemeyen akış, Türkçe profesyonel dil, `npm test` hatasız geçer.
