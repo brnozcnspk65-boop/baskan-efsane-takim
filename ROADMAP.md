@@ -69,7 +69,7 @@ Ajan her döngüde ilk işaretlenmemiş (`- [ ]`) görevi alır, geliştirir, `n
   - **Kapsam:** Önemli iç saha maçları (derbi, şampiyonluk yarışı, Avrupa/CONMEBOL geceleri) öncesinde taraftar derneklerinin koreografi/tifo desteğine başkan onay verebilsin (`Tam Destek`, `Klasik Tribün`, `Sıkı Güvenlik`). Onaylanan koreografi 3D stadyumda ekstra tifo/meşale yoğunluğu, iç saha moral bonusu ve bilet coşkusu üretirken düşük bütçe/disiplin dengesi taşısın.
   - **Kabul Kriterleri:** 3D performans ve WebGL shader etkilenmez, kilitlemeyen akış, Türkçe profesyonel dil, `npm test` hatasız geçer.
 
-- [ ] **EVO-011: Sağlık Merkezi Rehabilitasyon & Erken Dönüş Risk Masası**
+- [x] **EVO-011: Sağlık Merkezi Rehabilitasyon & Erken Dönüş Risk Masası**
   - **Hedef Dosyalar:** `www/js/engine.js`, `www/js/app.js`, `scripts/test-balance.mjs`, `tests/verify_all.py`
   - **Kapsam:** Önemli bir ilk 11 oyuncusu (`ovr >= 78`, `injuryDays >= 10`) sakatlandığında Kadro → Sağlık/Sakatlık alanında başkana 2 seçenek sunulsun: `Tam Rehabilitasyon` (standart süre, sıfır nüks riski, tam kondisyon) veya `Hızlandırılmış Tedavi` (süreyi %35 kısaltır ancak ilk 3 maçta %28 nüks sakatlık riski taşır). Sağlık tesisi seviyesi nüks riskini düşürsün.
   - **Kabul Kriterleri:** Gün atlama engelini bozmaz, sakat oyuncu sahaya hatalı şekilde çıkmaz, sıfır `NaN`, `npm test` hatasız geçer.

@@ -23,3 +23,4 @@ Bu dosya, `scripts/auto-evolve.mjs` ve manuel sürüm döngüleri tarafından do
 | 2026-12-16 | `ISSUES-8-10` | Antigravity | PASS | Tüm sponsorluk anlaşmaları (Forma Göğüs, Stadyum İsim, Forma Tedarikçisi) 6 aylık (`168` gün) yenileme döngüsüne bağlandı (#8); bonservis ve kiralama pazarlıkları (satış isteksizliği, daha yüksek kiralama bedeli/maaş kapsamı, imza primi tabanı, daha katı taksit/sabır dengesi) gerçekçi biçimde zorlaştırıldı (#9); ayrı Gazete ekranı kaldırılıp son dakika manşetleri, kısa haberler ve canlı Transfer Borsası ("💸 Borsa") doğrudan Sosyal Medya Merkezi içine birleştirildi (#10) (v16.0.10). |
 | 2026-12-18 | `EVO-009` | gemini | PASS | Bölgesel Scout Görevleri & Wonderkid Keşif Ağı (v16.0.11) |
 | 2026-12-19 | `EVO-010` | gemini | PASS | Taraftar Grubu (Ultras) Koreografi & Tribün Atmosferi Yönetimi (v16.0.12) |
+| 2026-12-20 | `EVO-011` | gemini | PASS | Sağlık Merkezi Rehabilitasyon & Erken Dönüş Risk Masası (v17.0.0) |
